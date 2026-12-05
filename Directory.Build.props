@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    Path to your Cities: Skylines installation. Override on the command line, e.g.
+      dotnet build mod -c Release -p:SteamLibrary="D:\SteamLibrary\steamapps"
+  -->
+  <PropertyGroup>
+    <SteamLibrary Condition="'$(SteamLibrary)' == ''">C:\Program Files (x86)\Steam\steamapps</SteamLibrary>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(SteamLibrary)\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
+  </PropertyGroup>
+</Project>

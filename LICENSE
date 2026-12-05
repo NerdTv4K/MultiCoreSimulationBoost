@@ -1,0 +1,29 @@
+Multi-Core Simulation Boost – Source Code License (source-available, all rights reserved)
+
+Copyright (c) 2026 NerdTV4K. All rights reserved.
+
+This repository contains the source code of the Cities: Skylines mod "Multi-Core Simulation Boost"
+(Steam Workshop item 3850568136). It is published so that players and mod authors can
+read it, verify what the mod does, check compatibility and report bugs.
+
+You MAY:
+  - read, download and study the source code;
+  - build it locally for your own personal use, testing and debugging;
+  - quote short parts of it in bug reports, issues and discussions about this mod;
+  - submit bug reports, issues and pull requests to this repository
+    (by submitting a pull request you agree that it may be included in the mod
+    under this license).
+
+You MAY NOT, without prior written permission from the copyright holder:
+  - publish, upload or redistribute this mod, its source code or compiled files,
+    in original or modified form, on the Steam Workshop or anywhere else;
+  - use this source code or substantial parts of it in other mods or software;
+  - sell or otherwise commercially exploit this code or the mod.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+Cities: Skylines is a trademark of Paradox Interactive / Colossal Order. This project is
+not affiliated with or endorsed by them. No game code is included in this repository.
