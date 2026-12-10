@@ -11,7 +11,10 @@ namespace Watki
     internal static class Sciezki
     {
         internal static bool Wlaczone = true;
-        internal static int Docelowo = Mathf.Clamp(SystemInfo.processorCount / 3 + 1, 4, 8);   // 24 → 8, 16 → 6, 12 → 5, ≤ 9 → 4 (jak gra)
+        // Liczone raz (po wczytaniu ustawień): zmiana limitu CPU w opcjach działa po ponownym uruchomieniu gry,
+        // a okno Alt+W pokazuje tyle wierszy tras, ile wątków naprawdę dołożono.
+        static int docelowo = -1;
+        internal static int Docelowo => docelowo < 0 ? (docelowo = LimitProcesora.Trasy) : docelowo;
 
         internal static void Dodaj()
         {

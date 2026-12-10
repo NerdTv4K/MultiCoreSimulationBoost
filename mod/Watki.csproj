@@ -9,6 +9,7 @@
     <Deterministic>true</Deterministic>
     <Version>0.1.0</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ModFolder>$(MSBuildThisFileDirectory)..\wydanie</ModFolder>
   </PropertyGroup>
 
@@ -35,5 +36,6 @@
 
   <ItemGroup>
     <Compile Include="..\shared\WspolnePowitanie.cs" Link="WspolnePowitanie.cs" />
+    <Compile Include="..\shared\WspolneOpcje.cs" Link="WspolneOpcje.cs" />
   </ItemGroup>
 </Project>

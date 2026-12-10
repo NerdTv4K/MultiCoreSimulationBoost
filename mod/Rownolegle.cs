@@ -48,7 +48,7 @@ namespace Watki
             krokZasobow = (Action<int>)Delegate.CreateDelegate(typeof(Action<int>), irm, metoda);
             if (pomocnik == null)
             {
-                pomocnik = new Thread(Petla) { IsBackground = true, Name = "Watki: mapy wplywow", Priority = System.Threading.ThreadPriority.AboveNormal };
+                pomocnik = new Thread(Petla) { IsBackground = true, Name = "Watki: mapy wplywow", Priority = LimitProcesora.PriorytetPomocnikow };
                 pomocnik.Start();
             }
         }
@@ -56,7 +56,7 @@ namespace Watki
         // Na swoim miejscu w kolejce: odrocz krok (zostanie uruchomiony razem z pojazdami).
         private static bool ZasobyPrefix(int subStep)
         {
-            if (naPomocniku || !Wlaczone || krokZasobow == null || subStep == 0 || subStep == 1000) return true;
+            if (naPomocniku || !Wlaczone || krokZasobow == null || subStep == 0 || subStep == 1000 || PojazdyRownolegle.Przejscie) return true;
             if ((Singleton<SimulationManager>.instance.m_currentFrameIndex & 0xFF) == 255) return true;   // klatka statystyk – jak w grze
             Dokoncz();   // poprzedni krok (gdyby jeszcze trwał) musi się skończyć
             odroczonyKrok = subStep;
@@ -101,6 +101,7 @@ namespace Watki
             while (true)
             {
                 start.WaitOne();
+                Podglad.RdzenPomocnika = (int)Podglad.GetCurrentProcessorNumber() + 1;
                 try { krokZasobow(zadanyKrok); }
                 catch (Exception e)
                 {

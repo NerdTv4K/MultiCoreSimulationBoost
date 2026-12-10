@@ -2,7 +2,7 @@
 
 Source code of **[Multi-Core Simulation Boost](https://steamcommunity.com/sharedfiles/filedetails/?id=3850568136)**, a Cities: Skylines mod by NerdTV4K.
 
-> The code is published so you can see exactly what the mod does. See [LICENSE](LICENSE) â€“ reading, building for yourself and reporting bugs is welcome; re-uploading the mod or reusing the code requires permission.
+> The code is published so you can see exactly what the mod does. See [LICENSE](LICENSE) – reading, building for yourself and reporting bugs is welcome; re-uploading the mod or reusing the code requires permission.
 
 ## What it does
 
@@ -12,16 +12,19 @@ The game simulates almost everything – vehicles, citizens, buildings – on on
 - **Buildings** (`Budynki.cs`) – simulated in parallel; everything touching shared state (spawning/releasing, path requests, building and district counters, money) goes through one lock and runs one at a time, like in the game.
 - **Pathfinding** (`Sciezki.cs`) – more pathfinding threads than the game's 4.
 - **Fewer stutters** (`InterfejsBezSmieci.cs`, `Balast.cs`, `Komunikaty.cs`, `Priorytet.cs`) – less garbage from the UI, a memory reserve, a silenced repeated log message and a higher process priority.
+- **Other stages** (`Obywatele.cs`, `Kroki.cs`, `Teren.cs`, `Woda.cs`, `PradWoda.cs`, `DrzewaSlonce.cs`) – citizens, terrain, water, power and other simulation steps.
+- **Smooth pace and CPU limit** (`Plynnosc.cs`, `Zegar.cs`, `LimitProcesora.cs`, `Stream.cs`) – steadier speed, at most 75% of the CPU, a streaming mode.
+- **Compatibility with other mods** (`ObceLatki.cs`, `SzybkieObce.cs`) – checks other mods' patches and decides what can stay parallel.
 - **Alt+W** (`Podglad.cs`, `OknoWatkow.cs`) – live view of how busy each part of the game is.
 
-The mod only applies Harmony patches in memory while the game runs. Nothing is saved into your city and game files are never changed. Every part can be switched off in Options, and if another mod patches the same methods, that part turns itself off and the game's own code runs (the reason is written to `output_log.txt`).
+The mod only applies Harmony patches in memory while the game runs. Nothing is saved into your city and game files are never changed. Every part can be switched off in Options, and the mod checks patches other mods put on the parts it runs in parallel: verified ones stay multi-threaded, for unknown ones only that part runs one-by-one or under a lock (the reason is written to `output_log.txt`).
 
 ## Repository layout
 
 | Folder | Contents |
 |---|---|
 | `mod/` | The mod itself |
-| `shared/` | Welcome/update window shared by all NerdTV mods |
+| `shared/` | Welcome/update window and options page shared by all NerdTV mods |
 
 Comments and identifiers are mostly in Polish.
 
@@ -37,7 +40,7 @@ dotnet build mod -c Release -p:SteamLibrary="D:\SteamLibrary\steamapps"
 
 ## Reporting bugs
 
-Open an issue here, comment on the Workshop page or write on [Discord](https://discord.gg/hbre7TtP). Please include what happened, your list of enabled mods and `output_log.txt` from `Cities_Data`.
+Open an issue here, comment on the Workshop page or write on [Discord](https://discord.gg/WgwxpsVKrb). Please include what happened, your list of enabled mods and `output_log.txt` from `Cities_Data`.
 
 ## Support
 

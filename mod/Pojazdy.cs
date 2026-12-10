@@ -67,13 +67,56 @@ namespace Watki
             }
             if (subStep == 0) return false;
 
+            SimulationManager simulationManager = Singleton<SimulationManager>.instance;
+            long tStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            // Kroki 2–3 policzone już w rundzie postaci tej klatki (PojazdyRownolegle.LaczRundy) – zostają statystyki.
+            if (!PojazdyRownolegle.PoliczoneWczesnie(simulationManager.m_currentFrameIndex))
+                KrokiPojazdow(vm, simulationManager, false);
+
+            // 4) Statystyki ruchu – bez zmian względem gry.
+            if ((simulationManager.m_currentFrameIndex & 0xFF) == 0)
+            {
+                uint num7 = vm.m_maxTrafficFlow / 100;
+                if (num7 == 0) num7 = 1u;
+                uint num8 = vm.m_totalTrafficFlow / num7;
+                if (num8 > 100) num8 = 100u;
+                vm.m_lastTrafficFlow = num8;
+                vm.m_totalTrafficFlow = 0u;
+                vm.m_maxTrafficFlow = 0u;
+                vm.m_finalVehicleCount = vm.m_tempVehicleCount;
+                vm.m_tempVehicleCount = 0u;
+                StatisticsManager statisticsManager = Singleton<StatisticsManager>.instance;
+                StatisticBase statisticBase = statisticsManager.Acquire<StatisticInt32>(StatisticType.TrafficFlow);
+                statisticBase.Set((int)num8);
+            }
+
+            PojazdyRownolegle.StatKrokPoj += System.Diagnostics.Stopwatch.GetTimestamp() - tStart;
+            if ((kroki & 4095) == 4095)
+            {
+                lock (extraZamek) extra = new byte[extra.Length];
+                PrzebudujExtra(buf0(vm), bity);
+            }
+            return KrokKoniec();
+        }
+
+        static Vehicle[] buf0(VehicleManager vm) => vm.m_vehicles.m_buffer;
+
+        // Kroki 2 (ExtraSimulationStep) i 3 (SimulationStep porcji). wczesnie = wołane z rundy postaci (CitizenManager):
+        // wtedy krok 3 tylko przygotowuje listy pojazdów do wspólnej rundy, zamiast liczyć. Zwraca true, gdy przygotowano.
+        internal static bool KrokiPojazdow(VehicleManager vm, SimulationManager simulationManager, bool wczesnie)
+        {
             Vehicle[] buf = vm.m_vehicles.m_buffer;
             if (Brudne || !ReferenceEquals(buf, bufor)) Przebuduj(buf);
             Weryfikuj(buf);
 
-            SimulationManager simulationManager = Singleton<SimulationManager>.instance;
             Vector3 physicsLodRefPos = simulationManager.m_simulationView.m_position + simulationManager.m_simulationView.m_direction * 1000f;
             long[] b = bity;
+            int porcja = (int)(vm.m_vehicles.m_size >> 4);
+            int num4 = (int)(simulationManager.m_currentFrameIndex & 0xF);
+            int num5 = num4 * porcja;
+            int num6 = (num4 + 1) * porcja - 1;
+            // Wcześnie: najpierw sprawdź, czy pojazdów wystarczy na wspólną rundę – inaczej wszystko zostaje na swoim miejscu.
+            if (wczesnie && !PojazdyRownolegle.MoznaWczesnie(buf, b, num5, num6)) return false;
 
             // 2) ExtraSimulationStep rosnąco po numerze (jak w grze), ale tylko dla pojazdów, których AI ją ma
             //    (osobna mapa bitowa; reszta pojazdów ma pustą metodę z VehicleAI).
@@ -98,10 +141,7 @@ namespace Watki
             PojazdyRownolegle.StatExtra += System.Diagnostics.Stopwatch.GetTimestamp() - tStart;
 
             // 3) SimulationStep dla 1/16 tablicy (ta sama porcja co w grze / Limit Changerze: m_size / 16).
-            int porcja = (int)(vm.m_vehicles.m_size >> 4);
-            int num4 = (int)(simulationManager.m_currentFrameIndex & 0xF);
-            int num5 = num4 * porcja;
-            int num6 = (num4 + 1) * porcja - 1;
+            if (wczesnie) return PojazdyRownolegle.PrzygotujWczesnie(buf, b, num5, num6, physicsLodRefPos, simulationManager.m_currentFrameIndex);
             bool rownolegle = PojazdyRownolegle.Krok(buf, b, num5, num6, physicsLodRefPos);
             for (int w = num5 >> 6; !rownolegle && w <= num6 >> 6; w++)
             {
@@ -124,30 +164,11 @@ namespace Watki
                     x = bit == 63 ? 0 : b[w] & (-1L << (bit + 1));
                 }
             }
+            return false;
+        }
 
-            // 4) Statystyki ruchu – bez zmian względem gry.
-            if ((simulationManager.m_currentFrameIndex & 0xFF) == 0)
-            {
-                uint num7 = vm.m_maxTrafficFlow / 100;
-                if (num7 == 0) num7 = 1u;
-                uint num8 = vm.m_totalTrafficFlow / num7;
-                if (num8 > 100) num8 = 100u;
-                vm.m_lastTrafficFlow = num8;
-                vm.m_totalTrafficFlow = 0u;
-                vm.m_maxTrafficFlow = 0u;
-                vm.m_finalVehicleCount = vm.m_tempVehicleCount;
-                vm.m_tempVehicleCount = 0u;
-                StatisticsManager statisticsManager = Singleton<StatisticsManager>.instance;
-                StatisticBase statisticBase = statisticsManager.Acquire<StatisticInt32>(StatisticType.TrafficFlow);
-                statisticBase.Set((int)num8);
-            }
-
-            PojazdyRownolegle.StatKrokPoj += System.Diagnostics.Stopwatch.GetTimestamp() - tStart;
-            if ((kroki & 4095) == 4095)
-            {
-                lock (extraZamek) extra = new byte[extra.Length];
-                PrzebudujExtra(buf, b);
-            }
+        static bool KrokKoniec()
+        {
             if (++kroki % 16384 == 0 && dodane > 0)
                 Debug.LogWarning("[Watki] Weryfikacja dopisała " + dodane + " pojazdów spoza CreateVehicle (usunięte nieaktualne: " + usuniete + ").");
             return false;

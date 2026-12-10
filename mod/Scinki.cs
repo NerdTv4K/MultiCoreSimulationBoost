@@ -201,6 +201,18 @@ namespace Watki
                     if (m.Name == cz[1] && !m.IsAbstract && !m.ContainsGenericParameters)
                         try { h.Patch(m, prefix: przed, postfix: po); n++; } catch { bledy++; }
             }
+            // Rysowanie miasta w RenderManager.LateUpdate (u graczy z FPS Booster – pod jego nazwą): co w środku zjada klatkę.
+            var asmGra = typeof(RenderManager).Assembly;
+            // 09.12: bez RenderGroup.Render/MegaRenderGroup.Render/UpdateBuildingColors – wołane setki razy na klatkę, sam pomiar zjadał FPS.
+            foreach (var s in new[] { "RenderManager:UpdateColorMap", "RenderManager:UpdateCameraInfo", "InfoManager:UpdateInfoMode" })
+            {
+                var cz = s.Split(':');
+                var typ = asmGra.GetType(cz[0]);
+                if (typ == null) continue;
+                foreach (var m in typ.GetMethods(W))
+                    if (m.Name == cz[1] && !m.IsAbstract && !m.ContainsGenericParameters)
+                        try { h.Patch(m, prefix: przed, postfix: po); n++; } catch { bledy++; }
+            }
             foreach (var typ in asmUi.GetTypes())
                 if (typ.Name == "ClipRegion")
                     foreach (var m in typ.GetMethods(W))
@@ -323,6 +335,11 @@ namespace Watki
         internal static void Podsumuj()
         {
             try { LogujPule(); } catch (Exception e) { Debug.Log("[Watki] pula: " + e.Message); }
+            try { Debug.Log("[Watki] " + KoloryBudynkow.Statystyka()); } catch { }
+            try { Debug.Log("[Watki] " + ListyPostaci.Statystyka()); } catch { }
+            try { if (PojazdyRownolegle.pomiarPorazek) Debug.Log("[Watki] " + PomiarPorazek.Statystyka()); } catch { }
+            try { if (PomiarAut.Aktywny) Debug.Log("[Watki] " + PomiarAut.Statystyka()); } catch { }
+            try { ProfilObcych.Loguj(); } catch (Exception e) { Debug.Log("[Watki] profil łatek: " + e.Message); }
             Debug.Log(string.Format("[Watki] Krok symulacji wg ćwiartek cyklu (klatki 0-63 / 64-127 / 128-191 / 192-255): {0:F1} / {1:F1} / {2:F1} / {3:F1} ms",
                 CwiartkaMs[0] / Math.Max(1, CwiartkaN[0]), CwiartkaMs[1] / Math.Max(1, CwiartkaN[1]), CwiartkaMs[2] / Math.Max(1, CwiartkaN[2]), CwiartkaMs[3] / Math.Max(1, CwiartkaN[3])));
             Debug.Log(string.Format("[Watki] Krok wg cyklu 16 klatek (pojazdy, postacie): {0:F1} / {1:F1} / {2:F1} / {3:F1} ms; wg cyklu 4096 (mieszkańcy): {4:F1} / {5:F1} / {6:F1} / {7:F1} ms",

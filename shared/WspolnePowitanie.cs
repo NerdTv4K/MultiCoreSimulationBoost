@@ -28,10 +28,10 @@ namespace NerdTVWspolne
     internal static class WspolnePowitanie
     {
         // Podbijać przy każdej zmianie wyglądu/zachowania okna – rysuje zawsze najnowszy kod.
-        private const int WersjaOkna = 1;
+        private const int WersjaOkna = 2;   // 2: ostrzeżenie o kopii zapisów na górze okna (08.12)
         private const string KluczRejestru = "NerdTV.Powitanie.Rejestr.1";
         private const string KluczPokazane = "NerdTV.Powitanie.Pokazane.1";
-        private const string Discord = "https://discord.gg/hbre7TtP";
+        private const string Discord = "https://discord.gg/WgwxpsVKrb";
         private const string BuyMeACoffee = "https://buymeacoffee.com/NerdTV";
         private const string Tipply = "https://tipply.pl/@NerdowniaTV";
 
@@ -141,6 +141,31 @@ namespace NerdTVWspolne
         private static readonly Color32 PrzyciskNad = new Color32(151, 196, 89, 255);
         private static readonly Color32 Fiolet = new Color32(88, 101, 242, 255);
         private const float W = 680f, M = 18f, Bw = 122f;
+        private static readonly Color32 Ostrzegawczy = new Color32(255, 196, 92, 255);
+
+        // Ostrzeżenie w języku gry (9 języków CS1). Tekst jest w tym pliku, bo dotyczy wszystkich modów jednakowo.
+        private static string Ostrzezenie()
+        {
+            string j = "en";
+            try
+            {
+                var l = ColossalFramework.Globalization.LocaleManager.instance.language;
+                if (!string.IsNullOrEmpty(l)) j = l.Substring(0, Math.Min(2, l.Length)).ToLowerInvariant();
+            }
+            catch { }
+            switch (j)
+            {
+                case "pl": return "WAŻNE: zanim zaczniesz grać z naszymi modami, zrób kopię zapasową swoich zapisów (plików miast). Usunięcie moda nie psuje gry, ale może zepsuć zapis – niektóre mody (np. Limit Changer) zapisują w mieście dodatkowe dane i takie miasto może się nie wczytać bez moda. Używaj modów rozważnie.";
+                case "de": return "WICHTIG: Erstelle vor dem Spielen mit unseren Mods eine Sicherungskopie deiner Spielstände (Stadtdateien). Das Entfernen eines Mods beschädigt nicht das Spiel, kann aber einen Spielstand beschädigen – manche Mods (z. B. Limit Changer) speichern zusätzliche Daten in der Stadt, die dann ohne den Mod eventuell nicht lädt. Nutze Mods mit Bedacht.";
+                case "es": return "IMPORTANTE: antes de jugar con nuestros mods, haz una copia de seguridad de tus partidas guardadas (archivos de ciudad). Quitar un mod no rompe el juego, pero puede romper una partida: algunos mods (p. ej. Limit Changer) guardan datos extra en la ciudad y puede que no cargue sin el mod. Usa los mods con prudencia.";
+                case "fr": return "IMPORTANT : avant de jouer avec nos mods, faites une copie de sauvegarde de vos parties (fichiers de ville). Retirer un mod ne casse pas le jeu, mais peut casser une sauvegarde – certains mods (ex. Limit Changer) enregistrent des données en plus dans la ville, qui risque de ne plus se charger sans le mod. Utilisez les mods avec prudence.";
+                case "ko": return "중요: 저희 모드로 플레이하기 전에 세이브 파일(도시 파일)을 백업하세요. 모드를 제거해도 게임은 망가지지 않지만 세이브는 망가질 수 있습니다 – 일부 모드(예: Limit Changer)는 도시에 추가 데이터를 저장하므로 모드 없이는 도시가 불러와지지 않을 수 있습니다. 모드는 신중하게 사용하세요.";
+                case "pt": return "IMPORTANTE: antes de jogar com nossos mods, faça uma cópia de segurança dos seus saves (arquivos de cidade). Remover um mod não estraga o jogo, mas pode estragar um save – alguns mods (ex.: Limit Changer) salvam dados extras na cidade, que pode não carregar sem o mod. Use os mods com cuidado.";
+                case "ru": return "ВАЖНО: перед игрой с нашими модами сделайте резервную копию сохранений (файлов городов). Удаление мода не ломает игру, но может испортить сохранение – некоторые моды (например, Limit Changer) записывают в город дополнительные данные, и без мода такой город может не загрузиться. Используйте моды обдуманно.";
+                case "zh": return "重要：在使用我们的模组游玩之前，请先备份你的存档（城市文件）。移除模组不会损坏游戏，但可能损坏存档——部分模组（如 Limit Changer）会在城市中保存额外数据，没有该模组时城市可能无法加载。请谨慎使用模组。";
+                default: return "IMPORTANT: before playing with our mods, make a backup copy of your saves (city files). Removing a mod won't break the game, but it can break a save – some mods (e.g. Limit Changer) store extra data in the city, and that city may not load without the mod. Use mods with care.";
+            }
+        }
 
         private static void Zbuduj(ArrayList wpisy)
         {
@@ -195,6 +220,9 @@ namespace NerdTVWspolne
             tresc.builtinKeyNavigation = true;
 
             float y = 6f;
+            // 08.12: ostrzeżenie o kopii zapisów na samej górze każdego okna (dotąd tylko w opisach na Steamie).
+            y = Akapit(tresc, Ostrzezenie(), Ostrzegawczy, .85f, y);
+            Linia(tresc, y); y += 14f;
             bool wiele = wpisy.Count > 1;
             for (int i = 0; i < wpisy.Count; i++)
             {

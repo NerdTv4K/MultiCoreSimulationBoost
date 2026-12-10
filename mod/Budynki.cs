@@ -55,7 +55,9 @@ namespace Watki
             n == "SimulationStepImpl" || n == "SimulationStep" || n == "EarlyUpdateData" || n == "UpdateData" || n == "LateUpdateData" ||
             n.StartsWith("Begin") || n.StartsWith("End") || n == "ToString" || n == "Equals" || n == "GetHashCode" ||
             n == "Unlocked" || n.EndsWith("ClassIndex") || n.StartsWith("Peek") || n.StartsWith("Average") || n.StartsWith("Point") ||
-            n.StartsWith("Supports") || n.StartsWith("Wait");
+            n.StartsWith("Supports") || n.StartsWith("Wait") ||
+            // CitizenUnit.ContainsCitizen tylko czyta 5 pól – było ok. 4500 wejść pod blokadę na klatkę (60% wszystkich).
+            n.StartsWith("Contains");
 
         // Menedżery-liście: ich metody nie wołają niczego pod wspólną blokadą (sprawdzone w kodzie gry), więc mają własne
         // blokady – kolejność zawsze: wspólna → liść, nigdy odwrotnie.
@@ -63,6 +65,7 @@ namespace Watki
         internal sealed class Wirujaca
         {
             private int wlasciciel, glebokosc;
+            internal long Czekanie;   // ticki czekania (pomiar)
             [ThreadStatic] private static int mojId;
 
             internal void Wejdz()
@@ -79,7 +82,9 @@ namespace Watki
                         if (++n < 64) Thread.SpinWait(16);
                         else { Thread.Sleep(0); n = 32; }
                     }
-                    Interlocked.Add(ref StatCzekanieLisci, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
+                    long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+                    Interlocked.Add(ref StatCzekanieLisci, dt);
+                    Interlocked.Add(ref Czekanie, dt);
                 }
                 glebokosc = 1;
             }
@@ -96,11 +101,28 @@ namespace Watki
             { typeof(WaterManager), new Wirujaca() }, { typeof(ElectricityManager), new Wirujaca() },
         };
 
-        static void LiscPrefix(out Wirujaca __state, MethodBase __originalMethod)
+        // Osobny prefiks na każdy liść (bez __originalMethod – patrz BlokadaPrefix: globalna blokada Mono przy każdym wywołaniu).
+        static readonly Wirujaca zamekEkonomii = ZamkiLisci[typeof(EconomyManager)], zamekWody = ZamkiLisci[typeof(WaterManager)],
+            zamekPradu = ZamkiLisci[typeof(ElectricityManager)];
+        static void LiscEkonomiaPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekEkonomii.Wejdz(); __state = zamekEkonomii; } else __state = null; }
+        static void LiscWodaPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekWody.Wejdz(); __state = zamekWody; } else __state = null; }
+        static void LiscPraduPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekPradu.Wejdz(); __state = zamekPradu; } else __state = null; }
+        static readonly Wirujaca zamekDzielnic = new Wirujaca(), zamekIrmGlobalny = new Wirujaca();
+        static void IrmGlobalnyPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekIrmGlobalny.Wejdz(); __state = zamekIrmGlobalny; } else __state = null; }
+        static void LiscDzielnicPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekDzielnic.Wejdz(); __state = zamekDzielnic; } else __state = null; }
+        // Pomiar: czekanie na każdy liść osobno (ms/klatkę), zeruje liczniki.
+        internal static string CzekanieLisci(double f, double n)
         {
-            if (NaRobotniku && faza && ZamkiLisci.TryGetValue(__originalMethod.DeclaringType, out var z)) { z.Wejdz(); __state = z; }
-            else __state = null;
+            long irm = 0; foreach (var z in pasyIrm) { irm += z.Czekanie; z.Czekanie = 0; }
+            string s = string.Format("ekonomia {0:F2}, woda {1:F2}, prąd {2:F2}, dzielnice {3:F2}, mapy wpływów {4:F2}, mapy-suma globalna {5:F2}, mapy zasłonięte {6:F2}",
+                zamekEkonomii.Czekanie / f / n, zamekWody.Czekanie / f / n, zamekPradu.Czekanie / f / n, zamekDzielnic.Czekanie / f / n, irm / f / n, zamekIrmGlobalny.Czekanie / f / n, zamekIrmZasl.Czekanie / f / n);
+            zamekEkonomii.Czekanie = zamekWody.Czekanie = zamekPradu.Czekanie = zamekDzielnic.Czekanie = zamekIrmGlobalny.Czekanie = zamekIrmZasl.Czekanie = 0;
+            return s;
         }
+
+        static string PrefiksLiscia(Type t) =>
+            t == typeof(EconomyManager) ? nameof(LiscEkonomiaPrefix) : t == typeof(WaterManager) ? nameof(LiscWodaPrefix) :
+            t == typeof(ElectricityManager) ? nameof(LiscPraduPrefix) : null;
 
         static Exception LiscFinalizer(Exception __exception, Wirujaca __state)
         {
@@ -139,6 +161,61 @@ namespace Watki
             return __exception;
         }
 
+        // 07.12: pasy nadal czekały ~1,8 ms/klatkę. W IL gry AddResource(Resource,int,Vector3,float) zmienia mapę WYŁĄCZNIE
+        // przez prywatne AddResource(ref ushort, int, int) (buf = min(buf + rate, max)). Zamieniamy to wywołanie na atomowe
+        // dodanie (CAS na słowie 32-bit zawierającym komórkę) – wtedy blokada pasów niepotrzebna. AddObstructedResource używa
+        // dodatkowo wspólnych tablic roboczych (m_tempSector*, m_tempCircle*) – dostaje własną blokadę (wcześniej dwa takie
+        // wywołania w odległych pasach mogły pisać do tych tablic jednocześnie).
+        static readonly MethodInfo irmDodajKomorke = AccessTools.Method(typeof(ImmaterialResourceManager), "AddResource",
+            new[] { typeof(ushort).MakeByRefType(), typeof(int), typeof(int) });
+        static readonly Wirujaca zamekIrmZasl = new Wirujaca();
+
+        static unsafe void IrmDodajAtomowo(ImmaterialResourceManager self, ref ushort komorka, int ile, int maks)
+        {
+            fixed (ushort* p = &komorka)
+            {
+                long adr = (long)p;
+                int* slowo = (int*)(adr & ~3L);
+                int przes = (int)(adr & 2) * 8;   // little-endian: młodsza połowa słowa pod niższym adresem
+                while (true)
+                {
+                    int stare = *slowo;
+                    int wart = (stare >> przes) & 0xFFFF;
+                    int nowa = (ushort)Mathf.Min(wart + ile, maks);
+                    int nowe = (stare & ~(0xFFFF << przes)) | (nowa << przes);
+                    if (Interlocked.CompareExchange(ref *slowo, nowe, stare) == stare) return;
+                }
+            }
+        }
+
+        static IEnumerable<CodeInstruction> IrmAtomTranspiler(IEnumerable<CodeInstruction> instr)
+        {
+            var nowa = AccessTools.Method(typeof(PojazdyRownolegle), nameof(IrmDodajAtomowo));
+            foreach (var i in instr)
+            {
+                if ((i.opcode == OpCodes.Call || i.opcode == OpCodes.Callvirt) && irmDodajKomorke != null && Equals(i.operand, irmDodajKomorke))
+                { i.opcode = OpCodes.Call; i.operand = nowa; Interlocked.Increment(ref irmZamienione); }
+                yield return i;
+            }
+        }
+        static int irmZamienione;
+
+        static void IrmZaslPrefix(out Wirujaca __state) { if (NaRobotniku && faza) { zamekIrmZasl.Wejdz(); __state = zamekIrmZasl; } else __state = null; }
+
+        // true = metoda objęta bez blokady pasów (transpiler zadziałał).
+        static bool ZalatajIrm(Harmony h, MethodInfo m, HarmonyMethod finL)
+        {
+            bool zPozycja = IrmZPozycja(m);
+            int przed = irmZamienione;
+            try { h.Patch(m, transpiler: new HarmonyMethod(typeof(PojazdyRownolegle), nameof(IrmAtomTranspiler))); }
+            catch (Exception e) { Debug.LogWarning("[Watki] Mapy wpływów: transpiler " + m.Name + ": " + e.Message); return false; }
+            if (!zPozycja || irmZamienione == przed) return false;
+            if (m.Name == "AddObstructedResource")
+                Zalataj(h, m, new HarmonyMethod(typeof(PojazdyRownolegle), nameof(IrmZaslPrefix)) { priority = Priority.First }, finL);
+            else zablokowane.Add(m);   // objęta (atomowo) – bez prefiksu
+            return true;
+        }
+
         static bool IrmZPozycja(MethodInfo m)
         {
             if (m.Name != "AddResource" && m.Name != "AddObstructedResource") return false;
@@ -164,25 +241,34 @@ namespace Watki
 
             // 1) Metody menedżerów gry (poza zapytaniami) – pod blokadą.
             int przed = zablokowane.Count;
-            var preL = new HarmonyMethod(typeof(PojazdyRownolegle), nameof(LiscPrefix)) { priority = Priority.First };
             var finL = new HarmonyMethod(typeof(PojazdyRownolegle), nameof(LiscFinalizer));
             foreach (var t in gra.GetTypes())
             {
                 if (t == null || t.IsGenericTypeDefinition || !t.Name.EndsWith("Manager") || MenedzeryBezBlokady.Contains(t.Name)) continue;
                 if (!typeof(MonoBehaviour).IsAssignableFrom(t)) continue;
-                bool lisc = ZamkiLisci.ContainsKey(t);
+                bool lisc = ZamkiLisci.ContainsKey(t) && t != typeof(ImmaterialResourceManager);
+                var preL = lisc ? new HarmonyMethod(typeof(PojazdyRownolegle), PrefiksLiscia(t)) { priority = Priority.First } : null;
                 // Tylko publiczne metody instancji (wejścia z zewnątrz); prywatne pomocnicze wołane są już pod blokadą
                 // metody zewnętrznej, a łatanie ich mnożyło narzut (np. AddResource map wpływów – raz na komórkę mapy).
                 foreach (var m in t.GetMethods(W))
                     if (m.IsPublic && !m.IsStatic && !m.IsAbstract && !m.IsGenericMethodDefinition && !m.IsConstructor && !Zapytanie(m.Name) && m.GetMethodBody() != null)
                     {
-                        if (t == typeof(ImmaterialResourceManager))
+                        // Krótsze przeciążenia AddResource/FetchResource tylko przekazują dalej do pełnej wersji (IL gry) –
+                        // blokada na pełnej wystarczy; każde przeciążenie pod łatką to kolejny prefiks+finalizer na wywołanie.
+                        if (t == typeof(EconomyManager) && ((m.Name == "AddResource" && m.GetParameters().Length < 6) ||
+                                                            (m.Name == "FetchResource" && m.GetParameters().Length < 5))) continue;
+                        // IRM.AddResource(Resource, int) zmienia tylko globalną sumę (m_globalTempResources, IL gry) – brała
+                        // wszystkie 64 pasy mapy przy każdym wywołaniu (~2 ms czekania na klatkę). Własna mała blokada.
+                        if (t == typeof(ImmaterialResourceManager) && m.Name == "AddResource" && m.GetParameters().Length == 2)
+                            Zalataj(h, m, new HarmonyMethod(typeof(PojazdyRownolegle), nameof(IrmGlobalnyPrefix)) { priority = Priority.First }, finL);
+                        else if (t == typeof(ImmaterialResourceManager) && !ZalatajIrm(h, m, finL))
                             Zalataj(h, m, new HarmonyMethod(typeof(PojazdyRownolegle), IrmZPozycja(m) ? nameof(IrmPasPrefix) : nameof(IrmWszystkiePrefix)) { priority = Priority.First },
                                 new HarmonyMethod(typeof(PojazdyRownolegle), nameof(IrmFinalizer)));
                         else Zalataj(h, m, lisc ? preL : pre, lisc ? finL : fin);
                     }
             }
             liczbaMenedzer = zablokowane.Count - przed;
+            Debug.Log("[Watki] Mapy wpływów: dodawań do komórek zamienionych na atomowe: " + irmZamienione);
 
             // 2) Struktury wspólnych danych: dzielnice, parki, mieszkańcy, jednostki mieszkańców – metody zmieniające (poza zapytaniami).
             przed = zablokowane.Count;
@@ -192,8 +278,16 @@ namespace Watki
                 bool wspolna = t == typeof(Citizen) || t == typeof(CitizenUnit) || t.Name.StartsWith("District");
                 if (!wspolna) continue;
                 foreach (var m in t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
-                    if (!m.IsAbstract && !m.IsGenericMethodDefinition && !Zapytanie(m.Name) && m.GetMethodBody() != null)
-                        Zalataj(h, m, pre, fin);
+                    if (!m.IsAbstract && !m.IsGenericMethodDefinition && !Zapytanie(m.Name) && m.GetMethodBody() != null && !SetterObywatela(m))
+                    {
+                        // District.Add*Data (~800 wejść/klatkę, 35% wspólnej blokady) tylko dodają do pól tej dzielnicy i niczego
+                        // nie wołają (sprawdzone w IL gry) – własna krótka blokada zamiast wspólnej.
+                        if (t == typeof(Citizen) && m.Name == "SetParkedVehicle")
+                            ZalatajSzybkie(h, m, nameof(ParkowaniePrefix), fin);
+                        else if (t == typeof(District) && m.Name.StartsWith("Add"))
+                            Zalataj(h, m, new HarmonyMethod(typeof(PojazdyRownolegle), nameof(LiscDzielnicPrefix)) { priority = Priority.First }, finL);
+                        else Zalataj(h, m, pre, fin);
+                    }   // settery Citizen – osobny prefiks w etapie F (ZastosujObywateli)
             }
             liczbaStruktur = zablokowane.Count - przed;
 
@@ -217,6 +311,17 @@ namespace Watki
                         {
                             try { h.Patch(m, prefix: par[0].ParameterType == typeof(uint) ? pre32 : pre16, transpiler: trans); liczbaKrokow++; }
                             catch (Exception e) { Debug.LogWarning("[Watki] Etap E: krok " + t.Name + ": " + e.Message); budynkiZepsute = true; }
+                            continue;
+                        }
+                        if (m.Name == "ModifyMaterialBuffer" && Array.IndexOf(MmbTypy, t) >= 0 && !zablokowane.Contains(m))
+                        {
+                            try
+                            {
+                                h.Patch(m, prefix: new HarmonyMethod(typeof(PojazdyRownolegle), nameof(MmbPrefix)) { priority = Priority.First },
+                                    finalizer: new HarmonyMethod(typeof(PojazdyRownolegle), nameof(MmbFinalizer)));
+                                zablokowane.Add(m); MmbMetody.Add(m);
+                            }
+                            catch (Exception e) { Debug.LogWarning("[Watki] MMB " + t.Name + ": " + e.Message); Zalataj(h, m, pre, fin); }
                             continue;
                         }
                         if (ZdarzeniaBudynku.Contains(m.Name)) { Zalataj(h, m, pre, fin); continue; }
@@ -243,6 +348,13 @@ namespace Watki
             var wejdz = AccessTools.Method(typeof(PojazdyRownolegle), nameof(AtomWejdz));
             var wyjdz = AccessTools.Method(typeof(PojazdyRownolegle), nameof(AtomWyjdz));
             var pary = new List<KeyValuePair<int, int>>();
+            // Statystyka najstarszego mieszkańca (ResidentAI.UpdateAge): „if (temp < wiek) temp = wiek” → atomowe maksimum.
+            if (PoleNajstarszy != null)
+            {
+                var max = AccessTools.Method(typeof(PojazdyRownolegle), nameof(MaxNajstarszy));
+                foreach (var ins in lista)
+                    if (ins.opcode == OpCodes.Stfld && Equals(ins.operand, PoleNajstarszy)) { ins.opcode = OpCodes.Call; ins.operand = max; }
+            }
             for (int i = 1; i < lista.Count - 2; i++)
             {
                 if (lista[i].opcode != OpCodes.Dup) continue;
@@ -314,6 +426,9 @@ namespace Watki
             if (arg >= par.Length) return false;
             var typ = par[arg].ParameterType;
             if (typ == typeof(Building).MakeByRefType() || par[arg].IsOut) return true;
+            // Etap F: w AI mieszkańców „ref Citizen / ref CitizenUnit” to liczony mieszkaniec lub jego gospodarstwo (ten sam wątek);
+            // poza fazą mieszkańców te metody i tak wykonują się w całości pod wspólną blokadą (etap D).
+            if (typeof(CitizenAI).IsAssignableFrom(m.DeclaringType) && (typ == typeof(Citizen).MakeByRefType() || typ == typeof(CitizenUnit).MakeByRefType())) return true;
             // ref do prostych wartości wyliczanych lokalnie przez wywołującego (pozycje, kierunki, liczby)
             if (typ.IsByRef)
             {
@@ -382,11 +497,14 @@ namespace Watki
                         foreach (var lista in new[] { info.Prefixes, info.Postfixes, info.Transpilers, info.Finalizers })
                             if (lista != null) foreach (var p in lista)
                             {
-                                if (zgodni.Contains(p.owner) || zapytanie) continue;
+                                if (zgodni.Contains(p.owner) || zapytanie || ObcaSprawdzona(m, p, info)) continue;
                                 // Sprawdzone ręcznie: HappinessFix – transpiler zmienia tylko wzór zadowolenia; Flood Damage Control –
                                 // prefiks zwraca „nie zalewaj” bez zapisów.
                                 if (p.owner == "Infixo.HappinessFix" && lista == info.Transpilers) continue;
                                 if (p.owner == "quboid.csl_mods.flooddamagecontrol" && m.Name == "CollapseIfFlooded") continue;
+                                // TM:PE: prefiks kroku CommonBuildingAI (ExtBuildingManager.OnBeforeSimulationStep) zmniejsza tylko
+                                // liczniki popytu na parking/komunikację w ExtBuildings[ten budynek] – dane wyłącznie tego budynku.
+                                if (p.owner == "me.tmpe" && t == typeof(CommonBuildingAI) && m.Name == "SimulationStep" && lista == info.Prefixes) continue;
                                 obcy.Add(p.owner + " (" + t.Name + "." + m.Name + ")");
                                 if (m is MethodInfo mi && !obcyMetody.Contains(mi)) obcyMetody.Add(mi);
                             }
@@ -396,14 +514,17 @@ namespace Watki
             if (obcyMetody.Count > 0)
             {
                 // Metody z obcymi łatkami (nieznanego działania) liczą się w całości pod wspólną blokadą – po kolei, jak w grze.
-                var pre = new HarmonyMethod(typeof(PojazdyRownolegle), nameof(BlokadaPrefix)) { priority = Priority.First };
+                var pre = new HarmonyMethod(typeof(PojazdyRownolegle), NazwaBlokady) { priority = Priority.First };
                 var fin = new HarmonyMethod(typeof(PojazdyRownolegle), nameof(BlokadaFinalizer));
+                var realPopWlasna = new List<string>();
                 foreach (var m in obcyMetody)
                 {
-                    if (m.Name == "SimulationStep") { Debug.LogWarning("[Watki] Etap E wyłączony – inny mod zmienia krok budynku: " + m.DeclaringType.Name); return; }
+                    if (m.Name == "SimulationStep") { Debug.LogWarning("[Watki] Etap E wyłączony – inny mod zmienia krok budynku: " + m.DeclaringType.Name + " | wszystkie: " + string.Join(", ", new List<string>(obcy).ToArray())); return; }
+                    if (BlokadaWlasnaRealPop(m)) { realPopWlasna.Add(m.DeclaringType.Name + "." + m.Name); continue; }
                     Zalataj(harmonyE, m, pre, fin);
                 }
                 Debug.Log("[Watki] Etap E: pod blokadą z powodu łatek innych modów: " + string.Join(", ", new List<string>(obcy).ToArray()));
+                if (realPopWlasna.Count > 0) Debug.Log("[Watki] Etap E: własna blokada RealPop (nie wspólna): " + string.Join(", ", realPopWlasna.ToArray()));
             }
             StartRobotnikow();
             BudynkiAktywne = true;
@@ -437,6 +558,7 @@ namespace Watki
             if (PoliczoneBudynki.Length != (buf.Length + 63) >> 6) PoliczoneBudynki = new long[(buf.Length + 63) >> 6];
             int porcja = (size + 255) >> 8;
             if (ids.Length < porcja) ids = new int[porcja];
+            naBok = NA_BOK; szerokosc = SZEROKOSC;
             Array.Clear(licznikPasa, 0, PASY);
             int n = 0;
             for (int k = f; k < size; k += 256)
@@ -456,7 +578,7 @@ namespace Watki
             {
                 tryb = 0;
                 StatFazyBudynki += System.Diagnostics.Stopwatch.GetTimestamp() - tFaz;
-                if (++ostatniLogBud % 3000 == 0) Debug.Log("[Watki] budynki (przeplot): w klatce " + n);
+                if (++ostatniLogBud % 3000 == 0 && Scinki.TrybDewelopera) Debug.Log("[Watki] budynki (przeplot): w klatce " + n);
             }
             return true;
         }
@@ -499,7 +621,7 @@ namespace Watki
             if (PoliczoneBudynki.Length != (buf.Length + 63) >> 6) PoliczoneBudynki = new long[(buf.Length + 63) >> 6];
             else Array.Clear(PoliczoneBudynki, od >> 6, ((doo >> 6) - (od >> 6)) + 1);
             if (ids.Length < porcja) ids = new int[porcja];
-
+            naBok = NA_BOK; szerokosc = SZEROKOSC;
             Array.Clear(licznikPasa, 0, PASY);
             int n = 0;
             for (int k = Math.Max(od, pierwszy); k <= doo; k++)
@@ -521,7 +643,7 @@ namespace Watki
             {
                 tryb = 0;
                 StatFazyBudynki += System.Diagnostics.Stopwatch.GetTimestamp() - tFaz;
-                if (++ostatniLogBud % 3000 == 0) Debug.Log("[Watki] budynki: w porcji " + n);
+                if (++ostatniLogBud % 3000 == 0 && Scinki.TrybDewelopera) Debug.Log("[Watki] budynki: w porcji " + n);
             }
             return true;
         }
@@ -533,9 +655,14 @@ namespace Watki
             var bm = Singleton<BuildingManager>.instance;
             while (true)
             {
-                int k = Interlocked.Increment(ref nastepnyPas) - 1;
-                if (k >= ilePasowFazy) return;
-                int p = pasyFazy[k];
+                if (!WezPas(out int p)) return;
+                try { KafelBudynkow(buf, pol, bm, p); } finally { ZakonczPas(p); }
+            }
+        }
+
+        static void KafelBudynkow(Building[] buf, long[] pol, BuildingManager bm, int p)
+        {
+            {
                 for (int j = poczatekPasa[p]; j < poczatekPasa[p + 1]; j++)
                 {
                     int id = ids[j];
