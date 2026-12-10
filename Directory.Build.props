@@ -6,5 +6,7 @@
   <PropertyGroup>
     <SteamLibrary Condition="'$(SteamLibrary)' == ''">C:\Program Files (x86)\Steam\steamapps</SteamLibrary>
     <GameManaged Condition="'$(GameManaged)' == ''">$(SteamLibrary)\common\Cities_Skylines\Cities_Data\Managed</GameManaged>
+    <!-- TM:PE 11.9.4 (Workshop 1637663252), needed only to build -->
+    <TmpeFolder Condition="'$(TmpeFolder)' == ''">$(SteamLibrary)\workshop\content\255710\1637663252</TmpeFolder>
   </PropertyGroup>
 </Project>

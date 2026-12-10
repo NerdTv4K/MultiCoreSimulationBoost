@@ -509,7 +509,7 @@ namespace Watki
                     for (int i = 0; i < pf.Length; i++) sb.Append(i == 0 ? "" : "/").Append(pf[i] == null ? -1 : pf[i].m_queuedPathFindCount);
                     long hr = HamulecTras.StatRazy, hc = HamulecTras.StatCzekanie; HamulecTras.StatRazy = 0; HamulecTras.StatCzekanie = 0;
                     UnityEngine.Debug.Log("[Watki] trasy: wątków " + pf.Length + " (pracowało " + WatkiTras + "), kolejki " + sb +
-                        string.Format(", hamulec tras w okresie: {0} razy, razem {1:F0} ms", hr, hc * 1000.0 / System.Diagnostics.Stopwatch.Frequency));
+                        string.Format(", hamulec tras w okresie: {0} razy, razem {1:F0} ms, pracuje śr. {2:F1}, robotników do {3}", hr, hc * 1000.0 / System.Diagnostics.Stopwatch.Frequency, TrasyTmpe.SredniaTras, TrasyTmpe.LimitDynamiczny)); TrasyTmpe.Loguj();
                 }
             }
             catch { }

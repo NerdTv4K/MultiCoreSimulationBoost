@@ -397,8 +397,8 @@ namespace Watki
             if (tryb == 3 && NaRobotniku && faza && rtTerminMieszkanca != null)
             {
                 __state = false;
-                if (RtSpokojny(citizenID, ref data)) { Interlocked.Increment(ref StatRtBezBlokady); return; }
-                if (rt2Lokalizacja) { Interlocked.Increment(ref StatRtWlasna); BlokadaPrefix(out __state); return; }
+                if (RtSpokojny(citizenID, ref data)) { if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatRtBezBlokady); return; }
+                if (rt2Lokalizacja) { if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatRtWlasna); BlokadaPrefix(out __state); return; }
                 if (!Monitor.TryEnter(BlokadaRT))
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -406,7 +406,7 @@ namespace Watki
                     Interlocked.Add(ref StatRtCzekanie, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
                 }
                 rtGleb++;
-                Interlocked.Increment(ref StatRtWlasna);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatRtWlasna);
                 return;
             }
             BlokadaPrefix(out __state);
@@ -463,7 +463,7 @@ namespace Watki
             if (tryb == 3 && NaRobotniku && faza && lcrMnoznik != null)
             {
                 int mn = lcrMnoznik();
-                if (mn > 0 && citizenID % (uint)mn != (uint)lcrLicznik()) { __state = false; Interlocked.Increment(ref StatLcrBezBlokady); return; }
+                if (mn > 0 && citizenID % (uint)mn != (uint)lcrLicznik()) { __state = false; if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatLcrBezBlokady); return; }
             }
             BlokadaPrefix(out __state);
         }
@@ -530,12 +530,12 @@ namespace Watki
 
             internal static void Wejdz()
             {
-                Interlocked.Increment(ref StatBlokady);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatBlokady);
                 if (Monitor.TryEnter(Blokada)) return;
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Monitor.Enter(Blokada);
                 Interlocked.Add(ref StatCzekanie, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
-                Interlocked.Increment(ref StatKonflikty);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatKonflikty);
             }
 
             internal static Exception Finalizer(Exception __exception, bool __state)

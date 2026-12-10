@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace Watki
 {
@@ -46,6 +46,11 @@ namespace Watki
         internal static int Symulacja => Mathf.Clamp(Mathf.Max(Budzet - 2 - TrasyDoPodzialu,Cpu <= 4 ? 1 : Mathf.Min(4, Cpu / 2)), 1, 58);
         // 4 wątki CPU → 1 (bez robotników): pomiar 08.12 (4 wątki, 1,36 mln, A/B co 10 s) – 2 wątki symulacji 21,9% vs 1 wątek
         // 21,3% prędkości (szum), FPS 21 vs 24. Narzut blokad zjada zysk; zostają lekkie przyspieszenia (pętle, równe tempo, drzewa).
+
+        // Dodatkowi robotnicy na czas, gdy wątki tras mają mało pracy (TrasyTmpe). Na słabszych procesorach (< 12 wątków) – 0.
+        // 24 wątki CPU, 75%: 18 − obraz i mapy 2 − wątek symulacji 1 = 15 na trasy i robotników; robotników 9–13.
+        internal static int WolnePoTrasach(double tras) => Budzet - 3 - Mathf.CeilToInt((float)tras);
+        internal static int ZapasRobotnikow => Cpu < 12 ? 0 : Mathf.Clamp(Budzet - 3 - (Symulacja - 1), 0, 4);
 
         // Słaby procesor (≤ 8 wątków): minimum symulacji = połowa wątków CPU (4 → 2, 6 → 3, 8 → 4), żeby mod nadal
         // przyspieszał, ale robotnicy i mapy wpływów pracują z NORMALNYM priorytetem – nie wypierają wątku obrazu (FPS),

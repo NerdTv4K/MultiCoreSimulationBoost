@@ -444,13 +444,13 @@ namespace Watki
         static void AtomWejdz(int miejsce)
         {
             if (!(NaRobotniku && faza)) return;
-            Interlocked.Increment(ref StatBlokady);
+            if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatBlokady);
             if (!Monitor.TryEnter(Blokada))
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 Monitor.Enter(Blokada);
                 Interlocked.Add(ref StatCzekanie, System.Diagnostics.Stopwatch.GetTimestamp() - t0);
-                Interlocked.Increment(ref StatKonflikty);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatKonflikty);
             }
             glebokoscAtom++;
             if (Diagnostyka)

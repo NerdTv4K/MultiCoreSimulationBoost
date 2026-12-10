@@ -22,6 +22,8 @@ namespace Watki
         static MethodInfo metoda;
         static volatile bool wolna;
         internal static long Wywolan, Pominietych;
+        const int PAMIEC = 65536;
+        static readonly int[] pamiec = new int[PAMIEC];   // miejsce wyjazdu -> ostatnio blokujący pojazd
 
         internal static void Zastosuj(Harmony h, HashSet<string> zgodni)
         {
@@ -59,6 +61,29 @@ namespace Watki
             // Prostokąt powiększony o 2 m (+ zapas na zaokrąglenia) – poza nim odległość odcinków jest na pewno >= 2 m.
             float ax0 = mn.x - 2.01f, ay0 = mn.y - 2.01f, az0 = mn.z - 2.01f, ax1 = mx.x + 2.01f, ay1 = mx.y + 2.01f, az1 = mx.z + 2.01f;
             float maxV2 = maxVelocity * maxVelocity;
+            // 10.12: auto stojące w kolejce do wyjazdu pyta co klatkę o to samo miejsce – zwykle blokuje je wciąż ten sam pojazd.
+            // Najpierw sprawdzamy ten jeden (te same warunki co niżej); dopiero gdy odjechał – cała okolica. Wpis to tylko
+            // podpowiedź (zawsze sprawdzana od nowa), więc wątki mogą go nadpisywać. Numer jako int – bez rzutowania na ushort.
+            int klucz = (((int)(segment.a.x * 8f) * 73856093) ^ ((int)(segment.a.z * 8f) * 19349663)) & (PAMIEC - 1);
+            int ost = pamiec[klucz];
+            if (ost != 0 && ost < buf.Length && (buf[ost].m_flags & (Vehicle.Flags.Created | Vehicle.Flags.Spawned)) == (Vehicle.Flags.Created | Vehicle.Flags.Spawned) &&
+                (ignoreVehicle == 0 || (ost != ignoreVehicle && buf[ost].m_leadingVehicle != ignoreVehicle && buf[ost].m_trailingVehicle != ignoreVehicle)))
+            {
+                Segment3 so = buf[ost].m_segment;
+                if (Mathf.Max(so.a.x, so.b.x) >= ax0 && Mathf.Min(so.a.x, so.b.x) <= ax1 &&
+                    Mathf.Max(so.a.z, so.b.z) >= az0 && Mathf.Min(so.a.z, so.b.z) <= az1 &&
+                    Mathf.Max(so.a.y, so.b.y) >= ay0 && Mathf.Min(so.a.y, so.b.y) <= ay1)
+                {
+                    float uo, vo;
+                    if (segment.DistanceSqr(so, out uo, out vo) < 4f)
+                    {
+                        VehicleInfo io = buf[ost].Info;
+                        if (io != null && !io.m_isLargeVehicle && io.m_vehicleType != VehicleInfo.VehicleType.Bicycle &&
+                            buf[ost].GetLastFrameData().m_velocity.sqrMagnitude < maxV2)
+                            return true;
+                    }
+                }
+            }
             for (int i = z0; i <= z1; i++)
             {
                 for (int j = x0; j <= x1; j++)
@@ -81,7 +106,7 @@ namespace Watki
                                     VehicleInfo info = buf[id].Info;
                                     if (info != null && info.m_vehicleType != VehicleInfo.VehicleType.Bicycle &&
                                         buf[id].GetLastFrameData().m_velocity.sqrMagnitude < maxV2)
-                                        return true;
+                                    { pamiec[klucz] = id; return true; }
                                 }
                             }
                         }

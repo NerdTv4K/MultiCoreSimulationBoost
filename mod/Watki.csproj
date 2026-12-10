@@ -26,6 +26,8 @@
     <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="ColossalManaged"><HintPath>$(GameManaged)\ColossalManaged.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="ICities"><HintPath>$(GameManaged)\ICities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TrafficManager"><HintPath>$(TmpeFolder)\TrafficManager.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TMPE.API"><HintPath>$(TmpeFolder)\TMPE.API.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 

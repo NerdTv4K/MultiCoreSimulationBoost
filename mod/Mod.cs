@@ -13,7 +13,7 @@ namespace Watki
     public sealed class Mod : IUserMod
     {
         internal const string Nazwa = "Multi-Core Simulation Boost";
-        internal const string Wersja = "1.2.1 TEST";
+        internal const string Wersja = "1.3.0 TEST";
         public string Name => Nazwa + " " + Wersja;
         public string Description => T("Szybsza symulacja dużych miast: wiele rdzeni procesora i mniej ścinek.",
                                        "Faster simulation of big cities: many CPU cores and fewer stutters.");
@@ -375,6 +375,8 @@ namespace Watki
                 catch (System.Exception e) { Debug.LogWarning("[Watki] Podgląd tras TM:PE: " + e.Message); }
                 try { HamulecTras.Zastosuj(harmony); }
                 catch (System.Exception e) { Debug.LogError("[Watki] Hamulec tras: " + e); }
+                try { TrasyTmpe.Zastosuj(harmony); }
+                catch (System.Exception e) { Debug.LogError("[Watki] Trasy TM:PE: " + e); }
                 try { Zegar.Zastosuj(harmony); }
                 catch (System.Exception e) { Debug.LogError("[Watki] Zegar obrazu: " + e); }
                 try { DrzewaSlonce.Zastosuj(harmony); }

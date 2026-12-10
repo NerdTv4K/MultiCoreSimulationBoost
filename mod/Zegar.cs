@@ -29,6 +29,10 @@ namespace Watki
         static double tempoWolne = -1, celTempa = -1, czekWolne;   // średnia symulacji z ~5 s; tempo, do którego zegar płynnie dochodzi
         static long pozObrazu100 = -1;               // pozycja obrazu ×100 dla wątku symulacji (Interlocked)
         internal static long StatCzekanie, StatCzekan;
+        static long czekanieRazem;                   // jak StatCzekanie, ale NIGDY nie zerowane – do wyliczania tempa (10.12)
+        static double wzrost = 1.10;                 // o ile na sekundę rośnie tempo przy rozpędzaniu
+
+        static double wolnoOd, tempoPrzed = -1, odCiecia;   // 10.12: jak długo symulacja jest za wolna; tempo sprzed cięcia; czas od cięcia
 
         static double tempo = -1, poprzPoz = double.NaN;
         static uint poprzKlatka;
@@ -63,7 +67,7 @@ namespace Watki
                 else if (System.Diagnostics.Stopwatch.GetTimestamp() - t0 > System.Diagnostics.Stopwatch.Frequency / 20) break;
                 System.Threading.Thread.Sleep(1);
             }
-            if (t0 != 0) { StatCzekanie += System.Diagnostics.Stopwatch.GetTimestamp() - t0; StatCzekan++; }
+            if (t0 != 0) { long d = System.Diagnostics.Stopwatch.GetTimestamp() - t0; StatCzekanie += d; czekanieRazem += d; StatCzekan++; }
         }
 
         static void Przed() { Po(ColossalFramework.Singleton<SimulationManager>.instance); }
@@ -84,7 +88,7 @@ namespace Watki
             if (predkosc == 0 || dt <= 0f || dt > 0.25f || double.IsNaN(poprzPoz) || predkosc != poprzPredkosc || kl < poprzKlatka)
             {
                 tempo = predkosc / Time.fixedDeltaTime; poprzPoz = poz; poprzKlatka = kl; poprzPredkosc = predkosc;
-                rowneTempo = -1; celTempa = -1; tempoWolne = -1; czekWolne = 0; czasOdZmiany = 0; System.Threading.Interlocked.Exchange(ref pozObrazu100, -1); return;
+                wolnoOd = 0; tempoPrzed = -1; odCiecia = 999; rowneTempo = -1; celTempa = -1; tempoWolne = -1; czekWolne = 0; czasOdZmiany = 0; System.Threading.Interlocked.Exchange(ref pozObrazu100, -1); return;
             }
             double cel = predkosc / Time.fixedDeltaTime;
             double chwilowe = (kl - poprzKlatka) / (double)dt;
@@ -113,7 +117,12 @@ namespace Watki
                 // potem ścinać o 5% (w teście 1: 175 → 204 → 175 kl/s widoczne jako „raz szybciej, raz wolniej”).
                 // Możliwości symulacji = zmierzona prędkość / część czasu, w której nie czekała na hamulcu.
                 double pulap = tempoWolne > 0 ? Math.Min(cel, tempoWolne / (1.0 - czekWolne) * 0.97) : cel;
-                if (wzgl > -4.0 && tempo > 0 && tempo < rowneTempo * 0.8) { rowneTempo = celTempa = tempo * 0.9; czasOdZmiany = 0; najblizej = -99; czekalaOd = StatCzekan; }
+                // 10.12: cięcie dopiero, gdy symulacja jest za wolna przez 1,5 s bez przerwy. Wcześniej wystarczyło jedno zacięcie
+                // 0,4 s (wysyp tras w TM:PE): tempo spadało ze 152 do ~110 kl/s i symulacja czekała potem na obraz jeszcze ~8 s.
+                bool zaWolno = wzgl > -4.0 && tempo > 0 && tempo < rowneTempo * 0.8;
+                wolnoOd = zaWolno ? wolnoOd + dt : 0;
+                odCiecia += dt;
+                if (zaWolno && wolnoOd > 1.5) { if (odCiecia > 15 || rowneTempo > tempoPrzed) tempoPrzed = rowneTempo; odCiecia = 0; wolnoOd = 0; rowneTempo = celTempa = tempo * 0.9; czasOdZmiany = 0; najblizej = -99; czekalaOd = StatCzekan; }
                 else if (wzgl > -4.0 && czasOdZmiany > 3.0) { celTempa = Math.Min(celTempa, rowneTempo) * 0.97; czasOdZmiany = 0; najblizej = -99; czekalaOd = StatCzekan; }
                 else if (czasOdZmiany > 10.0)
                 {
@@ -126,14 +135,18 @@ namespace Watki
                 okno1 += dt;
                 if (okno1 >= 1.0)
                 {
-                    long cz = StatCzekanie;
+                    // 10.12: wcześniej z StatCzekanie, zerowanego co 10 s przy logu – różnica wychodziła wtedy ujemna (do −6 s), średnia
+                    // „czekWolne” spadała głęboko poniżej zera i na wiele sekund zaniżała pułap tempa. Po spadku prędkości (fala
+                    // zgonów, przebudowa) symulacja stała bezczynnie 40–65% czasu, a prędkość wracała ~45 s.
+                    long cz = czekanieRazem;
                     double frac = (cz - czekanie1) / (double)System.Diagnostics.Stopwatch.Frequency / okno1;
                     // Próg 5% (był 15%): w teście 08.12 symulacja czekała 4–16% i rozpęd trwał ~60 s.
                     szybkiWzrost = frac > 0.05;
-                    czekWolne += (Math.Min(0.9, frac) - czekWolne) * 0.3;   // średnia z kilku sekund
+                    wzrost = frac > 0.25 || (odCiecia < 15 && celTempa < tempoPrzed * 0.95) ? 1.25 : 1.10;   // po cięciu szybko wracamy do tempa sprzed niego;   // dużo bezczynnego czasu = szybszy powrót; pułap i tak pilnuje możliwości
+                    czekWolne += (Math.Max(0.0, Math.Min(0.9, frac)) - czekWolne) * 0.3;   // średnia z kilku sekund
                     czekanie1 = cz; okno1 = 0;
                 }
-                if (szybkiWzrost && wzgl < -8.0 && celTempa < pulap) celTempa = Math.Min(pulap, celTempa * Math.Pow(1.10, dt));   // +10%/s (było 5%) – pełna prędkość w ~15–20 s
+                if (szybkiWzrost && wzgl < -8.0 && celTempa < pulap) celTempa = Math.Min(pulap, celTempa * Math.Pow(wzrost, dt));   // +10%/s (było 5%) – pełna prędkość w ~15–20 s
                 if (celTempa > cel) celTempa = cel; if (celTempa < cel * 0.1) celTempa = cel * 0.1;
                 rowneTempo += (celTempa - rowneTempo) * Math.Min(1.0, dt / 2.0);   // płynne dojście do celu
                 if (rowneTempo > cel) rowneTempo = cel; if (rowneTempo < cel * 0.1) rowneTempo = cel * 0.1;

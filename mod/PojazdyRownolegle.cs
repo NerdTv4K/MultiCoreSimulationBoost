@@ -306,7 +306,7 @@ namespace Watki
                         if (bufor[c].CurrentLocation != Citizen.Location.Moving &&
                             ((f & CitizenInstance.Flags.TargetIsNode) != 0 || bufor[c].GetBuildingByLocation() == __1.m_targetBuilding))
                         {
-                            Interlocked.Increment(ref StatSzybkie);
+                            if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatSzybkie);
                             __result = false;
                             return false;
                         }
@@ -323,7 +323,7 @@ namespace Watki
         static bool ParkowaniePrefix(ref Citizen __instance, ushort parkedVehicleID, out bool __state)
         {
             __state = false;
-            if (parkedVehicleID == 0 && __instance.m_parkedVehicle == 0) { Interlocked.Increment(ref StatSzybkie); return false; }
+            if (parkedVehicleID == 0 && __instance.m_parkedVehicle == 0) { if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatSzybkie); return false; }
             BlokadaPrefix(out __state);
             return true;
         }
@@ -337,7 +337,7 @@ namespace Watki
                 if (sprawdzMiejsce != null && sprawdzMiejsce(__1.m_segment))
                 {
                     __1.m_flags |= Vehicle.Flags.WaitingSpace;
-                    Interlocked.Increment(ref StatSzybkie);
+                    if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatSzybkie);
                     __result = false;
                     return false;
                 }
@@ -461,7 +461,7 @@ namespace Watki
                         }
                     }
                 }
-                Interlocked.Increment(ref StatSzybkie);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatSzybkie);
                 return false;
             }
             BlokadaPrefix(out bool wspolna);
@@ -549,7 +549,9 @@ namespace Watki
             { "SimulationStep", "CalculateSegmentPosition", "UpdatePathTargetPositions", "CheckNextLane", "ForceTrafficLights", "GetLocalizedStatus" };
         private static readonly string[][] TmpeMetody =
         {
-            new[] { "TrafficManager.Manager.Impl.ExtVehicleManager", "UpdatePosition", "Unlink", "Link", "OnCreate", "OnSpawn", "OnDespawn",
+            // 10.12: UpdatePosition bez blokady – poza listami zmienia tylko dane własnego pojazdu, a listy wyłącznie przez
+            // Unlink/Link/OnSpawn, które mają blokadę same. Wcześniej brał ją też przy każdym pojeździe bez zmiany odcinka.
+            new[] { "TrafficManager.Manager.Impl.ExtVehicleManager", "Unlink", "Link", "OnCreate", "OnSpawn", "OnDespawn",
                     "OnRelease", "OnStartPathFind", "OnCreateVehicle", "OnSpawnVehicle", "OnDespawnVehicle", "OnReleaseVehicle" },
             new[] { "TrafficManager.Manager.Impl.AdvancedParkingManager", "UpdateCarPathState", "UpdateCitizenPathState", "EnterParkedCar",
                     "TryMoveParkedVehicle", "TrySpawnParkedPassengerCar", "TrySpawnParkedPassengerCarRoadSide", "TrySpawnParkedPassengerCarBuilding" },
@@ -593,7 +595,7 @@ namespace Watki
         static bool TaasPrefix(out bool __state)
         {
             __state = false;
-            if (taasWolna) { Interlocked.Increment(ref StatSzybkie); return true; }
+            if (taasWolna) { if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatSzybkie); return true; }
             BlokadaPrefix(out __state);
             return true;
         }
@@ -638,7 +640,7 @@ namespace Watki
         {
             if (NaRobotniku && faza)
             {
-                Interlocked.Increment(ref StatBlokady);
+                if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatBlokady);
                 if (!Monitor.TryEnter(Blokada))
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -646,7 +648,7 @@ namespace Watki
                     long d = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
                     Interlocked.Add(ref StatCzekanie, d);
                     PracaWatku[NrWatku * 8 + 4] += d;
-                    Interlocked.Increment(ref StatKonflikty);
+                    if (Scinki.TrybDewelopera) Interlocked.Increment(ref StatKonflikty);
                 }
                 __state = true;
             }
@@ -704,7 +706,7 @@ namespace Watki
         // Co ~10 s (600 kroków pojazdów) wpis do logu gry.
         static void LogujStatystyki()
         {
-            if (++StatKroki % 600 != 0) return;
+            TrasyTmpe.Odswiez(); if (++StatKroki % 600 != 0) return;
             if (!Scinki.TrybDewelopera) return;   // statystyki co ~10 s tylko u dewelopera
             double f = System.Diagnostics.Stopwatch.Frequency / 1000.0, n = 600;
             Debug.Log(string.Format("[Watki] statystyki/klatkę: fazy pojazdów {0:F2} ms, fazy postaci {1:F2} ms, praca robotników (suma) {2:F2} ms, " +
@@ -814,7 +816,7 @@ namespace Watki
             SprawdzOferty(zgodni);
             SprawdzMmb(zgodni);
             // Liczbę wątków ustalamy przy pierwszym wczytaniu miasta (robotnicy powstają raz na uruchomienie gry).
-            if (robotnicy == null) Watki = WatkiUzytkownika > 0 ? Mathf.Clamp(WatkiUzytkownika, 1, Math.Min(58, LimitProcesora.Cpu)) : WatkiAuto;
+            if (robotnicy == null) Watki = WatkiUzytkownika > 0 ? Mathf.Clamp(WatkiUzytkownika, 1, Math.Min(58, LimitProcesora.Cpu)) : WatkiAuto + LimitProcesora.ZapasRobotnikow;
             if (Watki < 2)
             {
                 Debug.Log("[Watki] Etapy C, D, E wyłączone – za mało rdzeni procesora (" + LimitProcesora.Cpu + " wątków); działają pętle pojazdów i mapy wpływów.");
@@ -1742,7 +1744,7 @@ namespace Watki
             bool byl = NaRobotniku;
             NaRobotniku = true;
             faza = true;
-            int budz = Math.Min(Math.Min(robotnicy.Length, LimitRobotnikow), ile - 1);
+            int budz = Math.Min(Math.Min(robotnicy.Length, Math.Min(LimitRobotnikow, TrasyTmpe.LimitDynamiczny)), ile - 1);
             fazaOtwarta = System.Diagnostics.Stopwatch.GetTimestamp();
             Interlocked.Increment(ref generacja);
             for (int i = 0; i < budz; i++) startR[i].Set();
@@ -1853,7 +1855,7 @@ namespace Watki
                 // i najwyżej jednego na ~24 obiekty – mała faza nie płaci za budzenie 15 wątków.
                 int obiektow = 0;
                 for (int i = 0; i < ilePasowFazy; i++) obiektow -= wagaFazy[i];
-                int budz = Przejscie ? 0 : Math.Min(Math.Min(robotnicy.Length, LimitRobotnikow), Math.Min(ilePasowFazy - 1, obiektow / (tryb == 2 ? 6 : 24)));   // budynki są ciężkie
+                int budz = Przejscie ? 0 : Math.Min(Math.Min(robotnicy.Length, Math.Min(LimitRobotnikow, TrasyTmpe.LimitDynamiczny)), Math.Min(ilePasowFazy - 1, obiektow / (tryb == 2 ? 6 : 24)));   // budynki są ciężkie
                 fazaOtwarta = System.Diagnostics.Stopwatch.GetTimestamp();
                 Interlocked.Increment(ref generacja);   // otwarcie fazy (dane fazy już ustawione)
                 for (int i = 0; i < budz; i++) startR[i].Set();

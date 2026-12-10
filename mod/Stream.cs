@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using UnityEngine;
 
 namespace Watki
@@ -30,7 +30,8 @@ namespace Watki
         static void Ustaw(bool stream)
         {
             int wszyscy = PojazdyRownolegle.IleRobotnikow;
-            int ile = Math.Max(1, wszyscy * 2 / 3);
+            // Od zwykłej liczby robotników – dodatkowi (TrasyTmpe) w trybie streamu śpią.
+            int ile = Math.Max(1, (PojazdyRownolegle.WatkiUzytkownika > 0 ? wszyscy : Math.Min(wszyscy, LimitProcesora.Symulacja - 1)) * 2 / 3);
             PojazdyRownolegle.LimitRobotnikow = stream ? ile : 64;
             PojazdyRownolegle.PriorytetRobotnikow(stream);
             Priorytet.PodStream(stream);

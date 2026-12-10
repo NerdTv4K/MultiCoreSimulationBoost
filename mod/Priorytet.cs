@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 
@@ -116,6 +116,35 @@ namespace Watki
                 finally { Marshal.FreeHGlobal(b); }
             }
             catch (Exception e) { Debug.LogWarning("[Watki] Rdzenie: " + e.Message); return 0; }
+        }
+
+        // Wątki tras TM:PE na procesorze hybrydowym: rdzenie E + tyle wątków ostatnich rdzeni P, żeby każdy wątek tras miał
+        // swoje miejsce. 0 = bez przypinania (brak rdzeni E albo za mało miejsca dla symulacji i obrazu).
+        internal static ulong MaskaTras(int ile)
+        {
+            ulong p = MaskaSzybkich();
+            if (p == 0 || !GetProcessAffinityMask(GetCurrentProcess(), out var proces, out _)) return 0;
+            ulong wszystkie = proces.ToUInt64(), maska = wszystkie & ~p;
+            if (maska == 0) return 0;
+            int jest = Bity(maska), wolneP = Bity(wszystkie & p), zostaw = LimitProcesora.Symulacja + 2;
+            for (int i = 62; i > 0 && jest < ile && wolneP - 2 >= zostaw; i -= 2)
+            {
+                ulong para = (3UL << i) & p & wszystkie;   // oba wątki jednego rdzenia P
+                if (para == 0) continue;
+                maska |= para; jest += Bity(para); wolneP -= Bity(para);
+            }
+            return jest >= ile && wolneP >= zostaw ? maska : 0;
+        }
+        static int Bity(ulong x) { int n = 0; while (x != 0) { x &= x - 1; n++; } return n; }
+
+        internal static void PrzypnijTen(ulong maska)
+        {
+            if (maska == 0)
+            {
+                if (!GetProcessAffinityMask(GetCurrentProcess(), out var proces, out _)) return;
+                maska = proces.ToUInt64();
+            }
+            SetThreadAffinityMask(GetCurrentThread(), new UIntPtr(maska));
         }
 
         // Wołane na wątku symulacji (raz na wątek).

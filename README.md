@@ -11,6 +11,7 @@ The game simulates almost everything – vehicles, citizens, buildings – on on
 - **Vehicles and citizens** (`Pojazdy.cs`, `PojazdyRownolegle.cs`, `Rownolegle.cs`) – the map is split into 400 m tiles simulated in 4 phases, so tiles running at the same time are never neighbours.
 - **Buildings** (`Budynki.cs`) – simulated in parallel; everything touching shared state (spawning/releasing, path requests, building and district counters, money) goes through one lock and runs one at a time, like in the game.
 - **Pathfinding** (`Sciezki.cs`) – more pathfinding threads than the game's 4.
+- **TM:PE** (`SilnikTras.cs`, `TrasyTmpe.cs`) – a faster port of TM:PE's own route calculation (same algorithm, about 30% less time per route), used only with TM:PE 11.9.4; otherwise TM:PE's original runs. Based on TM:PE (MIT), see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 - **Fewer stutters** (`InterfejsBezSmieci.cs`, `Balast.cs`, `Komunikaty.cs`, `Priorytet.cs`) – less garbage from the UI, a memory reserve, a silenced repeated log message and a higher process priority.
 - **Other stages** (`Obywatele.cs`, `Kroki.cs`, `Teren.cs`, `Woda.cs`, `PradWoda.cs`, `DrzewaSlonce.cs`) – citizens, terrain, water, power and other simulation steps.
 - **Smooth pace and CPU limit** (`Plynnosc.cs`, `Zegar.cs`, `LimitProcesora.cs`, `Stream.cs`) – steadier speed, at most 75% of the CPU, a streaming mode.
@@ -30,7 +31,7 @@ Comments and identifiers are mostly in Polish.
 
 ## Building
 
-Requirements: .NET SDK (6 or newer) and Cities: Skylines.
+Requirements: .NET SDK (6 or newer), Cities: Skylines and a Workshop subscription to [TM:PE 11.9.4](https://steamcommunity.com/sharedfiles/filedetails/?id=1637663252) (only to build; players do not need it).
 
 ```
 dotnet build mod -c Release -p:SteamLibrary="D:\SteamLibrary\steamapps"

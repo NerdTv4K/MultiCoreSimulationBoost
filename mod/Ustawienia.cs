@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -20,7 +20,7 @@ namespace Watki
             ["postacie_watki"] = P(() => PojazdyRownolegle.PostacieWlaczone, v => PojazdyRownolegle.PostacieWlaczone = v),
             ["budynki_watki"] = P(() => PojazdyRownolegle.BudynkiWlaczone, v => PojazdyRownolegle.BudynkiWlaczone = v),
             ["mieszkancy_watki"] = P(() => PojazdyRownolegle.ObywateleWlaczone, v => PojazdyRownolegle.ObywateleWlaczone = v),
-            ["trasy"] = P(() => Sciezki.Wlaczone, v => Sciezki.Wlaczone = v),
+            ["trasy"] = P(() => Sciezki.Wlaczone, v => Sciezki.Wlaczone = TrasyTmpe.Wlaczone = v),
             ["interfejs"] = P(() => InterfejsBezSmieci.Wlaczone, v => InterfejsBezSmieci.Wlaczone = v),
             ["balast"] = P(() => Balast.Wlaczone, v => Balast.Wlaczone = v),
             ["priorytet"] = P(() => Priorytet.Wlaczone, v => Priorytet.Wlaczone = v),
