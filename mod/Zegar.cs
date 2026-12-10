@@ -70,7 +70,13 @@ namespace Watki
             if (t0 != 0) { long d = System.Diagnostics.Stopwatch.GetTimestamp() - t0; StatCzekanie += d; czekanieRazem += d; StatCzekan++; }
         }
 
-        static void Przed() { Po(ColossalFramework.Singleton<SimulationManager>.instance); }
+        // Wartość przekazana modom (OnUpdate innych modów) też ma być z naszego zegara – gra podała swoją, złą.
+        static void Przed(ref float simulationTimeDelta)
+        {
+            var sm = ColossalFramework.Singleton<SimulationManager>.instance;
+            Po(sm);
+            simulationTimeDelta = sm.m_simulationTimeDelta;
+        }
 
         static void Po(SimulationManager __instance)
         {
@@ -170,10 +176,18 @@ namespace Watki
                 float stary = __instance.m_simulationTimeDelta;
                 float nowyDelta = (float)((nowa - poprzPoz) * Time.fixedDeltaTime);
                 __instance.m_simulationTimeDelta = nowyDelta;
+                // 10.12: gra policzyła też z tego złego przyrostu m_simulationTimeSpeed (tempo cząsteczek ognia/dymu i nóg przechodniów).
+                // Było kilka razy za duże: płomienie gasły zaraz po powstaniu (wtost: „brak ognia”), nogi ludzi biegły w miejscu.
+                // Minimum > 0, bo przy zerze gra pauzuje wszystkie cząsteczki.
+                __instance.m_simulationTimeSpeed = Math.Max(0.001f, nowyDelta / dt);
                 __instance.m_simulationTimer += nowyDelta - stary;
                 __instance.m_simulationTimer2 += nowyDelta - stary;
                 if (__instance.m_simulationTimer >= 60f) __instance.m_simulationTimer -= 60f; else if (__instance.m_simulationTimer < 0f) __instance.m_simulationTimer += 60f;
                 if (__instance.m_simulationTimer2 >= 3600f) __instance.m_simulationTimer2 -= 3600f; else if (__instance.m_simulationTimer2 < 0f) __instance.m_simulationTimer2 += 3600f;
+                // Gra wysłała czas do shaderów (woda, drzewa, światła) tuż przed tą poprawką – wysyłamy poprawny.
+                float c1 = __instance.m_simulationTimer, c2 = __instance.m_simulationTimer2;
+                Shader.SetGlobalVector("_SimulationTime", new Vector4(c1, c1 * (1f / 60f), c1 * ((float)Math.PI * 2f), c1 * ((float)Math.PI / 30f)));
+                Shader.SetGlobalVector("_SimulationTime2", new Vector4(c2, c2 * 0.00027777778f, c2 * ((float)Math.PI * 2f), c2 * 0.0017453294f));
             }
             // statystyki: prędkość ruchu na ekranie (kl/s) i jej wahanie, wyprzedzenie względem symulacji
             double vis = (nowa - poprzPoz) / dt, wyp = nowa - kl;

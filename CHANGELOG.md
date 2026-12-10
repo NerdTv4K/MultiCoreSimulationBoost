@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.1 TEST (10 December 2026)
+
+- Fixed animations: fire, smoke, rain, lightning, walking people and animals, animated buildings.
+  What happened: the mod evens out the pace of the simulation ("smooth pace"), but we had not matched the pace of the animations to it. The game kept calculating the animation speed from its own clock and got it wrong.
+  Before: in our test (x1, about 60 FPS) animations ran 5.4 times too fast. Flames and smoke disappeared almost at once (over 4 times fewer particles), so fire could be hardly visible. The same wrong speed moved people's legs.
+  Now: animations follow the pace of the simulation. Checked on a burning building in a 1.4M city: animation speed 1.00, and as many flames and as much smoke as without the mod. Smooth pace stays on.
+- Water and blinking lights now use the same corrected clock too, as does the time passed to other mods.
+- Thanks to wtost for the report!
+
 ## 1.3.0 TEST (10 December 2026)
 
 - Compatible with TM:PE (Traffic Manager: President Edition 11.9.4). Please report any errors with it (CPU, mod list, output_log.txt) in the comments or on Discord.

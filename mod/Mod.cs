@@ -13,7 +13,7 @@ namespace Watki
     public sealed class Mod : IUserMod
     {
         internal const string Nazwa = "Multi-Core Simulation Boost";
-        internal const string Wersja = "1.3.0 TEST";
+        internal const string Wersja = "1.3.1 TEST";
         public string Name => Nazwa + " " + Wersja;
         public string Description => T("Szybsza symulacja dużych miast: wiele rdzeni procesora i mniej ścinek.",
                                        "Faster simulation of big cities: many CPU cores and fewer stutters.");
