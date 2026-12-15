@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.2 TEST (15 December 2026)
+
+- Fix for a crash to desktop shortly after loading a city with "Residents on many threads" turned on.
+  What happened: the game closed right after the city loaded; with that option off it did not.
+  Most likely cause: the game prepares (compiles) code the first time it is used. Several threads started running the residents' code while it was still being prepared, and the old engine can crash on that. In an earlier version we had shortened the warm-up on one thread from 4096 to 512 simulation steps, which was too short.
+  Now: the residents' code, including other mods' patches to it, is prepared in advance on one thread, and the warm-up is back to 4096 steps (about a minute at x3), counted again after every load.
+  Checked on a city with 1 million residents at x3: 275 methods prepared in 0.07 s, residents then ran on many threads with no errors from the mod. We could not reproduce the crash itself, so please tell us if it still happens (output_log.txt on Discord).
+- Thanks to DrBeast for the report!
+
 ## 1.3.1 TEST (10 December 2026)
 
 - Fixed animations: fire, smoke, rain, lightning, walking people and animals, animated buildings.

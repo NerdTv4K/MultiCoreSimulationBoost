@@ -23,6 +23,7 @@ namespace Watki
     {
         internal static volatile bool ObywateleWlaczone = true;   // 07.12 noc: awaria natywna (skok w niegotowy kod) – poprawione: bez __originalMethod + rozgrzewka; test A/B
         internal static bool ProbaObywateli = false;   // A/B 07.12: mieszkańcy 1,36 → 0,40 ms/klatkę
+        private const int ROZGRZEWKA = 4096;
         private static int krokiRozgrzewki;            // pierwsze 4096 klatek po staremu: kod gry/łatek kompiluje się na jednym wątku
         internal static bool ObywateleAktywne, JednostkiAktywne;
         private static bool obywateleZepsute;
@@ -189,6 +190,9 @@ namespace Watki
             if (obce.Count > 0) Debug.Log("[Watki] Etap F: pod blokadą / sekwencyjnie z powodu łatek innych modów: " + string.Join(", ", obce.ToArray()));
             if (ObywateleAktywne || JednostkiAktywne)
             {
+                krokiRozgrzewki = 0;   // po każdym wczytaniu od nowa – łatki zakładają się ponownie
+                var start = new List<MethodBase>(kandydaciF) { krokObywatela, krokJednostki, AccessTools.Method(typeof(CitizenUnit), "SimulationStep") };
+                Przygotowanie.Skompiluj("Etap F", start.ToArray());
                 StartRobotnikow();
                 Debug.Log("[Watki] Etap F aktywny: mieszkańcy " + (ObywateleAktywne ? "tak" : "nie") + ", gospodarstwa " + (JednostkiAktywne ? "tak" : "nie") +
                     ", kroków bez blokady " + wolneWFazie.Count + "/" + kandydaciF.Count + ", wątków " + Watki + ".");
@@ -200,7 +204,8 @@ namespace Watki
         static bool KrokObywateli(CitizenManager cm, int f)
         {
             if (!ObywateleWlaczone || !(ObywateleAktywne || JednostkiAktywne) || robotnicy == null) return false;
-            if (krokiRozgrzewki < 512) { krokiRozgrzewki++; return false; }   // 09.12: 4096 przy RT 2.8 (~10% na 1 wątku) = 4 min rozruchu; JIT wystarczy kilkaset klatek
+            // 4096 klatek = każdy mieszkaniec policzony raz po staremu. 09.12 skrócone do 512 – za mało: awaria natywna u DrBeast (15.12).
+            if (krokiRozgrzewki < ROZGRZEWKA) { krokiRozgrzewki++; return false; }
             long tPrzyg = System.Diagnostics.Stopwatch.GetTimestamp();
             Citizen[] c = cm.m_citizens.m_buffer;
             CitizenUnit[] u = cm.m_units.m_buffer;
