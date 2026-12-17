@@ -144,10 +144,25 @@ namespace Watki
             [Tmce + "|TransferManagerCore.ResidentAIUpdateHealth.UpdateHealth"] = TrybObcej.Wolna,
             // szukanie pracy dla nadmiernie wykształconych: ta sama logika co w grze (oferta przez TransferManager – pod blokadą).
             [Tmce + "|TransferManagerCore.EmployOvereducatedWorkersPatch.UpdateWorkplace"] = TrybObcej.Wolna,
+
+            // NASZE mody (17.12): nie były wpisane, więc Full Load Logistics wyłączał cały ruch równoległy pojazdów (5 łatek na
+            // samolotach, statkach i pociągach), a Steady Taxes zamykał krok fabryk pod wspólną blokadą.
+            // Pojazdy: łatki używają list moda, zwalniają pojazd i zlecają trasę → każda w całości pod blokadą, krok gry równolegle.
+            [Transport + "|Transport.Korek.PrzedKrokiem"] = TrybObcej.CalaLatka,
+            [Transport + "|Transport.Korek.PoKroku"] = TrybObcej.CalaLatka,
+            [Transport + "|Transport.Korek.PoPozycji"] = TrybObcej.CalaLatka,
+            [Transport + "|Transport.Samoloty.Przed"] = TrybObcej.CalaLatka,
+            [Transport + "|Transport.Samoloty.Po"] = TrybObcej.CalaLatka,
+            // Wielkość partii: tylko odczyt ustawień.
+            [Transport + "|Transport.Wieksze.PoPartii"] = TrybObcej.Wolna,
+            // Steady Taxes: numer dzielnicy budynku do zmiennej własnej wątku (ThreadStatic), potem zerowanie – bez wspólnych zapisów.
+            ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPrefix"] = TrybObcej.Wolna,
+            ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPostfix"] = TrybObcej.Wolna,
         };
 
         const string Lcr = "com.github.algernon-A.csl.lifecyclerebalancerevisited";
         const string Tmce = "Sleepy.TransferManagerCE";
+        const string Transport = "pl.nerdtv.transport";
 
         // Metody pomocnicze innych modów, wstawione transpilerem w kod gry, które same zmieniają wspólne dane – zakładamy na nie
         // naszą blokadę (cała metoda), gdy pozwalamy na łatkę „Wolna”. Klucz: klasa.metoda łatki → typ i metoda pomocnicza.

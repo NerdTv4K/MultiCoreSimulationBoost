@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.3 TEST (17 December 2026)
+
+- Works at full speed with our mod Steady Taxes 1.1.0 (district taxes).
+  What happened: with that mod, factories were calculated one at a time instead of on many cores.
+  Why: this mod checks every foreign change to the code it runs in parallel. Changes it does not know are run one at a time, to be safe, and Steady Taxes was not on its list yet.
+  Now: we checked that code (it only reads the factory's district and remembers it separately for each thread) and added it to the list.
+  Checked on a city with 1.4 million residents at x3: vehicles and pedestrians ran on many threads, no errors from the mod.
+- No Steady Taxes? Nothing changes for you.
+
 ## 1.3.2 TEST (15 December 2026)
 
 - Fix for a crash to desktop shortly after loading a city with "Residents on many threads" turned on.
