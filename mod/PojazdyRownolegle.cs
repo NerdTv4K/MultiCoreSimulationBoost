@@ -61,6 +61,9 @@ namespace Watki
         internal static bool ZgodnoscPoWczytaniu;
         internal static void PrzejsciePost()
         {
+#if WATKI_PATCH_REPORT
+            PatchAnalysis.PatchReport.Finish(ZgodnoscPoWczytaniu);
+#endif
             if (ZgodnoscPoWczytaniu)
             {
                 ZgodnoscPoWczytaniu = false;
