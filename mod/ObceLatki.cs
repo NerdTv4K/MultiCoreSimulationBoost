@@ -158,6 +158,9 @@ namespace Watki
             // Steady Taxes: numer dzielnicy budynku do zmiennej własnej wątku (ThreadStatic), potem zerowanie – bez wspólnych zapisów.
             ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPrefix"] = TrybObcej.Wolna,
             ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPostfix"] = TrybObcej.Wolna,
+
+            // Advanced Vehicle Options (1548831935). See IsPassengerColorPostfix.
+            ["Tim.AdvancedVehicleOptions|AdvancedVehicleOptionsUID.Patches.PassengerTrainColorPatch.Postfix"] = TrybObcej.PodBlokada,
         };
 
         const string Lcr = "com.github.algernon-A.csl.lifecyclerebalancerevisited";
@@ -281,6 +284,7 @@ namespace Watki
             // Blokada otacza postfiksy: nasz postfiks z najwyższym priorytetem wchodzi pod blokadę, nasz finalizer ją zwalnia.
             // Łatka-prefiks albo transpiler „PodBlokada” – nie umiemy otoczyć samej łatki, więc jak dotąd.
             if (info.Postfixes == null || !info.Postfixes.Contains(p)) return false;
+            if (p.owner == "Tim.AdvancedVehicleOptions" && !IsPassengerColorPostfix(m, p, info)) return false;
             if (obceZablokowane.Contains(m)) return true;
             if (harmonyObce == null) return false;
             try
@@ -302,6 +306,39 @@ namespace Watki
         }
 
         static Harmony harmonyObce;
+
+        // The override walks the consist and consults AVO's color cache. The
+        // original GetColor stays outside the worker lock. The postfix omits
+        // SubInfoMode and takes ref Color __result instead.
+        static bool IsPassengerColorPostfix(MethodBase target, Patch patch, Patches info)
+        {
+            try
+            {
+                var fn = patch.PatchMethod;
+                if (target.DeclaringType != typeof(PassengerTrainAI) || target.Name != "GetColor" ||
+                    target.IsStatic || !(target is MethodInfo method) || method.ReturnType != typeof(Color) ||
+                    !fn.IsStatic || fn.ReturnType != typeof(void) ||
+                    fn.Module.ModuleVersionId != new Guid("c9e3c016-42ff-49c5-ab51-88b0f18874ca")) return false;
+
+                var args = target.GetParameters();
+                var post = fn.GetParameters();
+                if (args.Length != 4 || post.Length != 4 ||
+                    (args[0].ParameterType != typeof(ushort) && args[0].ParameterType != typeof(uint)) ||
+                    args[1].ParameterType != typeof(Vehicle).MakeByRefType() ||
+                    args[2].ParameterType != typeof(InfoManager.InfoMode) ||
+                    args[3].ParameterType != typeof(InfoManager.SubInfoMode) ||
+                    post[3].ParameterType != typeof(Color).MakeByRefType() || post[3].Name != "__result") return false;
+                for (int i = 0; i < 3; i++)
+                    if (post[i].ParameterType != args[i].ParameterType) return false;
+
+                if (info.Postfixes.Count != 1 || info.Postfixes[0] != patch || info.Finalizers.Count != 0 ||
+                    patch.priority >= Priority.First + 100 || patch.before?.Length > 0 || patch.after?.Length > 0 ||
+                    obceZablokowane.Contains(target)) return false;
+                var other = Harmony.GetPatchInfo(fn);
+                return other == null || other.Owners.Count == 0;
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] AVO train color: " + e.Message); return false; }
+        }
 
         // Realistic Population 2: wyliczenia Calculate… (domy, miejsca pracy, produkcja, odwiedzający) czytają pamięć podręczną
         // RealPop (zwykły Dictionary, przy pierwszym użyciu prefabu dopisuje wpis) – nie wolno jej czytać w trakcie dopisywania.
