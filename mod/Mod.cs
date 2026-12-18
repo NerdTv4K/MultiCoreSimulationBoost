@@ -337,6 +337,9 @@ namespace Watki
             if (harmony != null) return;
             if (!SprawdzTypyGry()) return;
             harmony = new Harmony(ID);
+#if WATKI_PATCH_REPORT
+            PatchAnalysis.PatchReport.Begin();
+#endif
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(VehicleManager), "SimulationStepImpl"),
@@ -411,6 +414,9 @@ namespace Watki
         internal static void Cofnij()
         {
             Pojazdy.Aktywne = false;
+#if WATKI_PATCH_REPORT
+            PatchAnalysis.PatchReport.Stop();
+#endif
             harmony?.UnpatchAll(ID);
             harmony = null;
         }

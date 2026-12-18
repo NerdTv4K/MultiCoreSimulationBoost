@@ -13,6 +13,13 @@
     <ModFolder>$(MSBuildThisFileDirectory)..\wydanie</ModFolder>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(PatchReport)' == 'true'">
+    <DefineConstants>$(DefineConstants);WATKI_PATCH_REPORT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PatchReport)' == 'true'">
+    <Compile Include="../tools/PatchAnalysis/*.cs" Link="PatchAnalysis/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="Bisekcja.cs" />
   </ItemGroup>
