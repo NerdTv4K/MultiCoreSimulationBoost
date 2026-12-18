@@ -841,6 +841,7 @@ namespace Watki
                         foreach (var lista in new[] { info.Prefixes, info.Postfixes, info.Transpilers, info.Finalizers })
                             if (lista != null) foreach (var p in lista)
                             {
+                                if (lista == info.Transpilers && IsCargoWaitTransform(m, p)) continue;
                                 if (zgodni.Contains(p.owner) || ObcaSprawdzona(m, p, info)) continue;
                                 if (TmpeZabezpieczone && p.owner == "me.tmpe" && TmpeMetodyPojazdu.Contains(m.Name)) continue;
                                 obcy.Add(p.owner + " (" + t.Name + "." + m.Name + ")");
@@ -925,6 +926,33 @@ namespace Watki
             Aktywne = true;
             Powod = "";
             Debug.Log("[Watki] Etap C aktywny: pojazdy na " + Watki + " wątkach." + (PostacieAktywne ? " Etap D aktywny: postacie na " + Watki + " wątkach." : ""));
+        }
+
+        // Optimised Outside Connections (1721492498) reads its settings at
+        // patch time. These three transforms only change a random bound and
+        // comparison. HumanAI's runtime wait helper is a different case.
+        static bool IsCargoWaitTransform(MethodInfo target, Patch patch)
+        {
+            if (patch.owner != "quboid.csl_mods.optimisedoutsideconnections" ||
+                target.IsStatic || target.Name != "SimulationStep" || target.ReturnType != typeof(void)) return false;
+            try
+            {
+                string site = target.DeclaringType == typeof(CargoPlaneAI) ? "CPAI" :
+                    target.DeclaringType == typeof(CargoShipAI) ? "CSAI" :
+                    target.DeclaringType == typeof(CargoTrainAI) ? "CTAI" : null;
+                if (site == null) return false;
+                var fn = patch.PatchMethod;
+                if (fn == null || !fn.IsStatic || fn.Name != "Transpiler" ||
+                    fn.DeclaringType?.FullName != "CargoHoldFix." + site + "_SimulationStep" ||
+                    fn.Module.ModuleVersionId != new Guid("e34cd138-3037-4e62-b612-d26f2e77f5fc")) return false;
+
+                var args = target.GetParameters();
+                var other = Harmony.GetPatchInfo(fn);
+                return (other == null || other.Owners.Count == 0) && args.Length == 3 &&
+                    (args[0].ParameterType == typeof(ushort) || args[0].ParameterType == typeof(uint)) &&
+                    args[1].ParameterType == typeof(Vehicle).MakeByRefType() && args[2].ParameterType == typeof(Vector3);
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] Cargo wait transform: " + e.Message); return false; }
         }
 
         // ---------- robotnicy ----------
