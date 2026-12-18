@@ -787,6 +787,54 @@ namespace Watki
             return __exception;
         }
 
+        // Node Controller Renewal (2472062376) adds a rotation to the current
+        // vehicle frame. Only the helper that reads shared path and node data
+        // needs the worker lock. The trailer callback uses a different helper.
+        static bool GuardNodeTwist(MethodInfo target, Patch patch)
+        {
+            if (patch.owner != "NodeController" || target.Name != "SimulationStep" ||
+                target.IsStatic || target.ReturnType != typeof(void)) return false;
+            try
+            {
+                var t = target.DeclaringType;
+                bool trailer = t == typeof(CarTrailerAI);
+                if (!trailer && t != typeof(CarAI) && t != typeof(TrainAI) && t != typeof(TramBaseAI)) return false;
+                var fn = patch.PatchMethod;
+                if (fn == null || !fn.IsStatic || fn.DeclaringType?.FullName != "NodeController.Patches.SimulationStepPatches" ||
+                    fn.Name != (trailer ? "SimulationStepTrailerTranspiler" : "SimulationStepTranspiler") ||
+                    fn.Module.ModuleVersionId != new Guid("037633f0-4008-446c-83cc-840b29588139")) return false;
+
+                var args = target.GetParameters();
+                var vehicle = typeof(Vehicle).MakeByRefType();
+                if (args.Length != 6 || (args[0].ParameterType != typeof(ushort) && args[0].ParameterType != typeof(uint)) ||
+                    args[1].ParameterType != vehicle || args[2].ParameterType != typeof(Vehicle.Frame).MakeByRefType() ||
+                    args[3].ParameterType != args[0].ParameterType || args[4].ParameterType != vehicle ||
+                    args[5].ParameterType != typeof(int)) return false;
+
+                var other = Harmony.GetPatchInfo(fn);
+                if (other != null && other.Owners.Count != 0) return false;
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                var helper = fn.DeclaringType.GetMethod(trailer ? "GetTrailerTwist" : "GetTwist", flags, null, new[] { vehicle }, null);
+                if (helper == null || helper.ReturnType != typeof(Quaternion) || helper.ContainsGenericParameters) return false;
+                return GuardTwistHelper(helper, patch.owner);
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] Node twist: " + e.Message); return false; }
+        }
+
+        // A cached entry alone does not prove the guard survived a reload.
+        static bool GuardTwistHelper(MethodInfo helper, string owner)
+        {
+            var before = Harmony.GetPatchInfo(helper);
+            if (before != null && before.Owners.Count != 0 && !latkiZablokowane.Contains(helper)) return false;
+            if (harmonyObce == null || !ZablokujLatke(helper, owner)) return false;
+            var live = Harmony.GetPatchInfo(helper);
+            return live != null && live.Prefixes.Count == 1 && live.Finalizers.Count == 1 &&
+                live.Postfixes.Count == 0 && live.Transpilers.Count == 0 &&
+                live.Prefixes[0].owner == harmonyObce.Id && live.Finalizers[0].owner == harmonyObce.Id &&
+                live.Prefixes[0].PatchMethod == AccessTools.Method(typeof(PojazdyRownolegle), nameof(BlokadaPrefix)) &&
+                live.Finalizers[0].PatchMethod == AccessTools.Method(typeof(PojazdyRownolegle), nameof(BlokadaFinalizer));
+        }
+
         // Diagnostyka: czas trzymania blokady wg metody zewnętrznej (zagnieżdżone wejścia liczone do pierwszej).
         [ThreadStatic] static int glebDiag;
         [ThreadStatic] static long startDiag;
@@ -843,6 +891,7 @@ namespace Watki
                             {
                                 if (zgodni.Contains(p.owner) || ObcaSprawdzona(m, p, info)) continue;
                                 if (TmpeZabezpieczone && p.owner == "me.tmpe" && TmpeMetodyPojazdu.Contains(m.Name)) continue;
+                                if (lista == info.Transpilers && GuardNodeTwist(m, p)) continue;
                                 obcy.Add(p.owner + " (" + t.Name + "." + m.Name + ")");
                             }
                     }
