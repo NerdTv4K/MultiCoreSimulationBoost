@@ -155,6 +155,11 @@ namespace Watki
             [Transport + "|Transport.Samoloty.Po"] = TrybObcej.CalaLatka,
             // Wielkość partii: tylko odczyt ustawień.
             [Transport + "|Transport.Wieksze.PoPartii"] = TrybObcej.Wolna,
+
+            // Call Again (2818311563) can unspawn returning vehicles. See IsReturningCargoPostfix.
+            ["Sleepy.CallAgain|CallAgain.Patch.CargoTruckAISimulationStepPatch.Postfix"] = TrybObcej.PodBlokada,
+            ["Sleepy.CallAgain|CallAgain.Patch.PostVanAISimulationStepPatch.Postfix"] = TrybObcej.PodBlokada,
+
             // Steady Taxes: numer dzielnicy budynku do zmiennej własnej wątku (ThreadStatic), potem zerowanie – bez wspólnych zapisów.
             ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPrefix"] = TrybObcej.Wolna,
             ["pl.nerdtv.stalepodatki|StalePodatki.Dzielnice.PrzemyslPostfix"] = TrybObcej.Wolna,
@@ -205,6 +210,41 @@ namespace Watki
                 catch (Exception e) { Debug.LogWarning("[Watki] Zgodność: blokada " + cel[i] + ": " + e.Message); return false; }
             }
             return true;
+        }
+
+        // Keep the vanilla step outside the lock. Accept only the original
+        // parameter list and a single postfix that runs after ObcaBlokada.
+        static bool IsReturningCargoPostfix(MethodBase target, Patch patch, Patches info)
+        {
+            try
+            {
+                var fn = patch.PatchMethod;
+                if (target.IsStatic || target.Name != "SimulationStep" || !(target is MethodInfo method) ||
+                    method.ReturnType != typeof(void) || !fn.IsStatic || fn.ReturnType != typeof(void) ||
+                    fn.Module.ModuleVersionId != new Guid("a740f0cd-ad8e-4138-99e5-89bd18fbc29e")) return false;
+                bool van = target.DeclaringType == typeof(PostVanAI);
+                if (!van && target.DeclaringType != typeof(CargoTruckAI)) return false;
+                if (fn.DeclaringType?.FullName != (van ? "CallAgain.Patch.PostVanAISimulationStepPatch" :
+                    "CallAgain.Patch.CargoTruckAISimulationStepPatch") || fn.Name != "Postfix") return false;
+
+                var args = target.GetParameters();
+                var post = fn.GetParameters();
+                if (args.Length != (van ? 6 : 3) || post.Length != args.Length ||
+                    (args[0].ParameterType != typeof(ushort) && args[0].ParameterType != typeof(uint)) ||
+                    args[1].ParameterType != typeof(Vehicle).MakeByRefType()) return false;
+                if (van ? args[2].ParameterType != typeof(Vehicle.Frame).MakeByRefType() ||
+                    args[3].ParameterType != args[0].ParameterType || args[4].ParameterType != args[1].ParameterType ||
+                    args[5].ParameterType != typeof(int) : args[2].ParameterType != typeof(Vector3)) return false;
+                for (int i = 0; i < args.Length; i++)
+                    if (post[i].ParameterType != args[i].ParameterType) return false;
+
+                if (info.Postfixes.Count != 1 || info.Postfixes[0] != patch || info.Finalizers.Count != 0 ||
+                    patch.priority >= Priority.First + 100 || patch.before?.Length > 0 || patch.after?.Length > 0 ||
+                    obceZablokowane.Contains(target)) return false;
+                var other = Harmony.GetPatchInfo(fn);
+                return other == null || other.Owners.Count == 0;
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] Call Again vehicle: " + e.Message); return false; }
         }
 
         static readonly HashSet<MethodBase> obceZablokowane = new HashSet<MethodBase>();
@@ -268,6 +308,8 @@ namespace Watki
             if (pm == null || pm.DeclaringType == null) return false;
             // RT 2.8 UpdateLocation: nie „cała łatka pod blokadą”, tylko blokada warunkowa w etapie F (TylkoRtLokalizacja).
             if (JestRt2Lokalizacja(p)) return false;
+            if (p.owner == "Sleepy.CallAgain" && pm.Name == "Postfix" &&
+                !IsReturningCargoPostfix(m, p, info)) return false;
             string nazwa = pm.DeclaringType.FullName + "." + pm.Name;
             // RT z deklaracją MultiCoreSafe (słowniki/listy zsynchronizowane): łatki RT równolegle, bez blokady i bez pomocników –
             // poza tymi, które piszą do CUDZYCH obiektów (budynek główny parku, pojazdy) – te dalej wg tabeli niżej.
