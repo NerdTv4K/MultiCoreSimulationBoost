@@ -59,12 +59,41 @@ namespace Watki
 
         internal static void PrzejsciePre() { ZacznijPrzejscie(); }
         internal static bool ZgodnoscPoWczytaniu;
-        internal static void PrzejsciePost()
+        // Opt in with -watkiLoadGC. The last loading postfix runs once after
+        // all extensions, while parallel phases are still held at the barrier.
+        static bool ShouldCollectAfterLoad(SimulationManager.UpdateMode mode, int pointerSize, long heapBytes)
+        {
+            return mode == SimulationManager.UpdateMode.LoadGame && pointerSize == 8 && heapBytes >= (2L << 30);
+        }
+
+        static void CollectAfterLoad(SimulationManager.UpdateMode mode)
+        {
+            try
+            {
+                if (!Przejscie || faza || Thread.VolatileRead(ref aktywni) != 0 ||
+                    Array.IndexOf(Environment.GetCommandLineArgs(), "-watkiLoadGC") < 0) return;
+                long before = GC.GetTotalMemory(false);
+                if (!ShouldCollectAfterLoad(mode, IntPtr.Size, before)) return;
+
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                GC.Collect();
+                Debug.Log("[Watki] Load GC: " + timer.ElapsedMilliseconds + " ms, managed MiB " +
+                    (before >> 20) + " -> " + (GC.GetTotalMemory(false) >> 20));
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] Load GC skipped: " + e.Message); }
+        }
+
+        internal static void PrzejsciePost(SimulationManager.UpdateMode __0)
         {
             if (ZgodnoscPoWczytaniu)
             {
                 ZgodnoscPoWczytaniu = false;
-                try { Latki.SprawdzZgodnosc(); Stream.Odswiez(); }
+                try
+                {
+                    Latki.SprawdzZgodnosc();
+                    Stream.Odswiez();
+                    CollectAfterLoad(__0);
+                }
                 catch (Exception e)
                 {
                     Pojazdy.Aktywne = Aktywne = PostacieAktywne = BudynkiAktywne = ObywateleAktywne = JednostkiAktywne = false;
