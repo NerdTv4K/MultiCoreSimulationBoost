@@ -262,6 +262,50 @@ namespace Watki
         static bool RtMimoToWgTabeli(string klasa, string nazwa) =>
             nazwa == Rt2 + "ResidentAIPatch.SimulationStepPostfix";   // krok postaci: zostaje warunkowa blokada (ObcaBlokadaPostaci)
 
+        // Keep the host's postfix-only lock specific to the reviewed sites.
+        // A new callback, a different overload or an ordering constraint must
+        // still go through the ordinary building compatibility fallback.
+        static bool GuardBuildingPostfix(MethodBase target, Patch patch, Patches info)
+        {
+            if (patch.owner != "Sleepy.CallAgain" || target.IsStatic) return false;
+            try
+            {
+                var fn = patch.PatchMethod;
+                if (fn == null || !fn.IsStatic || fn.ReturnType != typeof(void) ||
+                    fn.Module.ModuleVersionId != new Guid("a740f0cd-ad8e-4138-99e5-89bd18fbc29e")) return false;
+
+                bool common = target.DeclaringType == typeof(CommonBuildingAI) && target.Name == "SimulationStep" &&
+                    fn.DeclaringType?.FullName == "CallAgain.Patch.CommonBuildingAISimulationStepPatch" &&
+                    fn.Name == "SimulationStepPostFix";
+                bool residential = target.DeclaringType == typeof(ResidentialBuildingAI) && target.Name == "SimulationStepActive" &&
+                    fn.DeclaringType?.FullName == "CallAgain.Patch.ResidentialBuildingAISimulationStepPatch" &&
+                    fn.Name == "SimulationStepActive";
+                if (!common && !residential) return false;
+
+                var args = target.GetParameters();
+                if (args.Length != 3 ||
+                    (args[0].ParameterType != typeof(ushort) && args[0].ParameterType != typeof(uint)) ||
+                    args[1].ParameterType != typeof(Building).MakeByRefType() ||
+                    args[2].ParameterType != typeof(Building.Frame).MakeByRefType()) return false;
+                return CanWrapSinglePostfix(args, patch, info);
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] Call Again: " + e.Message); return false; }
+        }
+
+        // ObcaBlokada enters at Priority.First + 100 and exits in a finalizer.
+        // Require one unmodified callback with the original argument layout.
+        static bool CanWrapSinglePostfix(ParameterInfo[] args, Patch patch, Patches info)
+        {
+            if (info.Postfixes.Count != 1 || info.Postfixes[0] != patch || info.Finalizers.Count != 0 ||
+                patch.priority >= Priority.First + 100 || patch.before?.Length > 0 || patch.after?.Length > 0) return false;
+            var post = patch.PatchMethod.GetParameters();
+            if (post.Length != args.Length) return false;
+            for (int i = 0; i < args.Length; i++)
+                if (post[i].ParameterType != args[i].ParameterType) return false;
+            var other = Harmony.GetPatchInfo(patch.PatchMethod);
+            return other == null || other.Owners.Count == 0;
+        }
+
         static bool ObcaSprawdzona(MethodBase m, Patch p, Patches info)
         {
             var pm = p.PatchMethod;
@@ -274,7 +318,11 @@ namespace Watki
             if (p.owner == RealTime2 && RtBezpieczny() && !RtMimoToWgTabeli(pm.DeclaringType.FullName, nazwa)) return true;
             if (!SprawdzoneObce.TryGetValue(p.owner + "|" + nazwa, out var tryb) && !SprawdzoneObce.TryGetValue("*|" + nazwa, out tryb) &&
                 !SprawdzoneObce.TryGetValue(p.owner + "|" + pm.DeclaringType.FullName + ".*", out tryb) &&
-                !SprawdzoneObce.TryGetValue(p.owner + "|*", out tryb)) return false;
+                !SprawdzoneObce.TryGetValue(p.owner + "|*", out tryb))
+            {
+                if (!GuardBuildingPostfix(m, p, info)) return false;
+                tryb = TrybObcej.PodBlokada;
+            }
             if (tryb == TrybObcej.Wolna) return ZablokujPomocnika(pm.DeclaringType);
             if (tryb == TrybObcej.CalaLatka)
                 return (info.Transpilers == null || !info.Transpilers.Contains(p)) && ZablokujLatke(pm, p.owner);
