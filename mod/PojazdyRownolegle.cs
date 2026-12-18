@@ -807,6 +807,51 @@ namespace Watki
             return __exception;
         }
 
+        // Optimised Outside Connections (1721492498) replaces a constant with
+        // GetWaitFactor(ref CitizenInstance). Path buffers and the lazy settings
+        // read belong under the shared lock. Keep the rest of the step parallel.
+        static bool GuardWaitFactor(MethodInfo target, Patch patch)
+        {
+            if (patch.owner != "quboid.csl_mods.optimisedoutsideconnections" ||
+                target.DeclaringType != typeof(HumanAI) || target.Name != "SimulationStep") return false;
+            try
+            {
+                var fn = patch.PatchMethod;
+                if (fn == null || !fn.IsStatic || fn.Name != "Transpiler" ||
+                    fn.DeclaringType?.FullName != "CargoHoldFix.HAI_SimulationStep" ||
+                    fn.Module.ModuleVersionId != new Guid("e34cd138-3037-4e62-b612-d26f2e77f5fc")) return false;
+
+                // Limit Changer can widen the instance ID. The ref arguments stay the same.
+                var args = target.GetParameters();
+                var instance = typeof(CitizenInstance).MakeByRefType();
+                if (args.Length != 4 || (args[0].ParameterType != typeof(ushort) && args[0].ParameterType != typeof(uint)) ||
+                    args[1].ParameterType != instance || args[2].ParameterType != typeof(CitizenInstance.Frame).MakeByRefType() ||
+                    args[3].ParameterType != typeof(bool)) return false;
+
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                var helper = fn.DeclaringType.GetMethod("GetWaitFactor", flags, null, new[] { instance }, null);
+                if (helper == null || helper.ReturnType != typeof(uint) || helper.ContainsGenericParameters) return false;
+                return GuardReviewedHelper(helper, patch.owner);
+            }
+            catch (Exception e) { Debug.LogWarning("[Watki] GetWaitFactor: " + e.Message); return false; }
+        }
+
+        // Reuse the scheduler's lock and exception cleanup. A cached method
+        // alone does not prove both hooks are still installed after a reload.
+        static bool GuardReviewedHelper(MethodInfo helper, string owner)
+        {
+            var before = Harmony.GetPatchInfo(helper);
+            if (before != null && before.Owners.Count != 0 && !latkiZablokowane.Contains(helper)) return false;
+            if (harmonyObce == null || !ZablokujLatke(helper, owner)) return false;
+
+            var live = Harmony.GetPatchInfo(helper);
+            return live != null && live.Transpilers.Count == 0 && live.Postfixes.Count == 0 &&
+                live.Prefixes.Count == 1 && live.Prefixes[0].owner == harmonyObce.Id &&
+                live.Prefixes[0].PatchMethod == AccessTools.Method(typeof(PojazdyRownolegle), nameof(BlokadaPrefix)) &&
+                live.Finalizers.Count == 1 && live.Finalizers[0].owner == harmonyObce.Id &&
+                live.Finalizers[0].PatchMethod == AccessTools.Method(typeof(PojazdyRownolegle), nameof(BlokadaFinalizer));
+        }
+
         // Po wczytaniu: etap C tylko, gdy żaden inny mod nie łata metod AI pojazdów (np. TM:PE).
         internal static void SprawdzZgodnosc(HashSet<string> zgodni)
         {
@@ -871,6 +916,7 @@ namespace Watki
                             if (lista != null) foreach (var p in lista)
                             {
                                 if (zgodni.Contains(p.owner) || zapytanie || ObcaSprawdzona(m, p, info)) continue;   // zapytania (Get/Is/Can) nie zapisują wspólnych danych
+                                if (lista == info.Transpilers && GuardWaitFactor(m, p)) continue;
                                 if (TmpeZabezpieczone && p.owner == "me.tmpe" && t == typeof(HumanAI) && (m.Name == "SimulationStep" || m.Name == "CheckTrafficLights")) continue;
                                 // Sprawdzone ręcznie: Realistic Walking Speed w kroku ruchu zmienia tylko wyliczenie prędkości roweru.
                                 if (p.owner == "egi.citiesskylinesmods.realisticwalkingspeed" && m.Name == "SimulationStep") continue;
